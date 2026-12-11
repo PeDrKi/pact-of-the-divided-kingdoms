@@ -1,6 +1,6 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, workshopState,
+  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, statOf, workshopState,
   type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
@@ -58,7 +58,7 @@ function hpBar(x: number, y: number, w: number, hp: number, max: number) {
 
 function drawUnit(u: Unit) {
   if (u.hp <= 0) return;                                      // quốc vương đã gục: chờ hồi sinh
-  const k = view.cell, st = UNIT[u.kind];
+  const k = view.cell, st = statOf(u);
   let x = u.x * k, y = u.y * k;
   if (u.atk) {                                                // nhoài người về phía mục tiêu khi vung đòn
     const tg = u.atk.target, l = dist(tg, u) || 1, f = Math.min(1, u.atk.t / st.windup!) * 0.3 * k;
@@ -95,12 +95,28 @@ function drawUnit(u: Unit) {
     hpBar(x, top - k * 0.85, k * 1.1, u.hp, st.hp);
     return;
   }
-  const miner = u.kind === 'miner', archer = u.kind === 'archer', pioneer = u.kind === 'pioneer';
-  const w = k * (miner || archer || pioneer ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
+  const sx = fx || (u.side === 1 ? 1 : -1);
+  if (u.kind === 'ram' || u.kind === 'cavalry') {             // máy phá thành: hộp có bánh và khúc gỗ; kỵ binh: ngựa và người cưỡi
+    const ram = u.kind === 'ram', w = k * (ram ? 1.3 : 1.1), h = k * (ram ? 0.8 : 0.55), top = y - h - (ram ? k * 0.15 : k * 0.35);
+    ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
+    if (ram) {
+      ctx.fillStyle = '#8a6a43'; ctx.fillRect(x + (sx > 0 ? w / 2 : -w / 2 - k * 0.4), top + h * 0.3, k * 0.4, h * 0.35);
+      ctx.fillStyle = '#20252c';
+      for (const d of [-0.3, 0.3]) { ctx.beginPath(); ctx.arc(x + d * w, top + h, k * 0.15, 0, Math.PI * 2); ctx.fill(); }
+    } else {
+      ctx.fillRect(x - k * 0.2, top - k * 0.6, k * 0.4, k * 0.6); ctx.strokeRect(x - k * 0.2, top - k * 0.6, k * 0.4, k * 0.6);
+      ctx.beginPath(); ctx.moveTo(x + sx * w / 2, top); ctx.lineTo(x + sx * w * 0.7, top - k * 0.3); ctx.stroke();   // đầu ngựa
+    }
+    hpBar(x, top - k * (ram ? 0.3 : 0.9), k * 1.1, u.hp, st.hp);
+    return;
+  }
+  const miner = u.kind === 'miner', archer = u.kind === 'archer', pioneer = u.kind === 'pioneer', spear = u.kind === 'spearman';
+  const w = k * (miner || archer || pioneer || spear ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = COL.dark[u.side];
   ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
-  if (archer) {                                               // cung cong về phía đang nhìn
-    const sx = fx || (u.side === 1 ? 1 : -1);
+  if (spear) {                                                // giáo dài chĩa về phía đang nhìn
+    ctx.beginPath(); ctx.moveTo(x - sx * w * 0.4, top + h * 0.7); ctx.lineTo(x + sx * k * 1.1, top - k * 0.1); ctx.stroke();
+  } else if (archer) {                                        // cung cong về phía đang nhìn
     const a0 = sx > 0 ? 0 : Math.PI;
     ctx.beginPath(); ctx.arc(x - sx * w * 0.3, top + h * 0.5, w * 0.95, a0 - 0.9, a0 + 0.9); ctx.stroke();
   } else if (miner) {                                                // mũ vàng, gõ cuốc khi đang đào

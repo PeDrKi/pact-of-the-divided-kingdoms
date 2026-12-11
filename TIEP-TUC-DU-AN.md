@@ -207,3 +207,12 @@ Người tạo game yêu cầu: bảng thông tin chuyển lên trên màn hình
 - Phím tắt: toàn bộ phím (phím thử chỉ hiện ở chế độ Thử luật).
 - Cài đặt: ngôn ngữ, bật/tắt lời nhắc trên bản đồ, mở bảng khi vào trận (mặc định tắt). Lưu trong trình duyệt (`pdk-tab`, `pdk-tips`, `pdk-info`).
 Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi ngắn.
+
+### Vương quốc, lính mới và cây nâng cấp · 12/12/2026
+
+**Người tạo game chốt 11/12/2026.** PROTOCOL lên 6: phải deploy Cloudflare trước khi gộp vào `main`.
+- **Nâng vương quốc (nhà chính)** tốn vàng + Tri thức, trả ngay rồi chờ: cấp 2 = 150 vàng + 60 Tri thức, 20 giây, mở lính giáo và kỵ binh, nhà +20 máu tối đa; cấp 3 = 300 vàng + 150 Tri thức, 30 giây, mở máy phá thành, nhà +20 máu. `CONFIG.kingdom`.
+- **Lính mới** (tuyển ở nhà lính, `UNIT`): lính giáo 45 vàng/4 giây, máu 7, tốc độ 3, đánh 2, tầm 1,5, hồi 1,5 giây; kỵ binh 90 vàng/6 giây, máu 8, tốc độ 6, đánh 2; máy phá thành 150 vàng/10 giây, máu 20, tốc độ 1,5, chỉ đánh công trình, 8 sát thương mỗi đòn, hồi 2 giây.
+- **Cây nâng cấp** (`TECH`) chỉ tốn Tri thức, xong ngay, **chỉ áp dụng cho quân tuyển sau khi nâng** (mỗi quân nhớ `tech` lúc tuyển; `statOf(u)` tính chỉ số thật): Khiên sắt 40, Rèn giáp 100 (cần Khiên sắt, cấp 2), Cung dài 50, Tên sắt 90 (cần Cung dài, cấp 2), Ngựa chiến 60 (cấp 2), Phi nước đại 90 (cần Ngựa chiến), Cuốc tốt 50 (thợ mỏ +25% vàng), Cờ hiệu 50 (lính mở đất chiếm nhanh hơn 25%), Đạn đá nặng 120 (cấp 3).
+- **Giao diện:** thẻ "Vương quốc" trên bảng trên cùng (phím **K**), bấm chuột để nâng cấp. Phím tuyển T+2 rồi 4 lính giáo, 5 kỵ binh, 6 máy phá thành; thêm ba nút ở thanh dưới.
+- **Bot:** Dễ chỉ lên cấp 2, không mua nâng cấp; Vừa và Khó lên cấp 3 và mua nâng cấp. Bot chỉ để dành nâng nhà khi đã có ít nhất 3 quân; quân đánh tuyển lần lượt theo cấp (`MIX` trong `shared/bot.ts`).

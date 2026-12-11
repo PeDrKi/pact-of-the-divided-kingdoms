@@ -3,8 +3,9 @@
 
 // ===== Kiểu dữ liệu =====
 export type Side = 1 | 2;
-export type Kind = 'hero' | 'miner' | 'soldier' | 'archer' | 'pioneer';
-export type Recruit = 'miner' | 'soldier' | 'archer' | 'pioneer';
+export type Kind = 'hero' | 'miner' | 'soldier' | 'archer' | 'pioneer' | 'spearman' | 'cavalry' | 'ram';
+export type Recruit = Exclude<Kind, 'hero'>;
+export type Tech = 'shield' | 'forge' | 'longbow' | 'ironArrow' | 'warhorse' | 'gallop' | 'pickaxe' | 'banner' | 'heavyShot';
 export type Works = 'barracks' | 'hut';             // nhà lính, lán thợ: cùng cách xây và tuyển
 export type Group = 1 | 2;
 export type Cmd = 'hold' | 'advance' | 'garrison';   // Giữ tuyến, Tiến, Đồn trú
@@ -20,9 +21,10 @@ export interface Unit extends Point {
   group: 0 | Group; face: number;                  // face: 0 phải, 1 xuống, 2 trái, 3 lên
   moving: boolean; mining: boolean; returning: boolean;
   path: number[] | null; hold: number | null; atk: Attack | null;
+  tech: number;                                    // nâng cấp có lúc tuyển (bit theo TECHS); quân cũ không được nâng
 }
 export interface Msg { key: string; vars: Record<string, string | number>; t: number }
-export interface Occ { n: [number, number, number]; still: [number, number, number] }
+export interface Occ { n: [number, number, number]; still: [number, number, number]; rate: [number, number, number] }
 export interface PerSide<T> { 1: T; 2: T }
 export interface State {
   owner: Uint8Array; blocked: Uint8Array;
@@ -33,6 +35,8 @@ export interface State {
   moves: PerSide<Move>; knowledge: PerSide<number>; gold: PerSide<number>; msg: PerSide<Msg | null>;
   orders: PerSide<{ 1: Order; 2: Order }>; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
   goldMult: PerSide<number>;   // độ khó khi đấu bot; PvP luôn là 1
+  level: PerSide<number>; upT: PerSide<number>;   // cấp vương quốc 1–3; upT > 0: đang nâng, số giây đã chờ
+  techs: PerSide<number>;                         // nâng cấp đã nghiên cứu, bit theo TECHS
   nextId: number; ownerVer: number; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
 }
 
@@ -53,12 +57,32 @@ export const CONFIG = {
   backMult: 1.5,       // đánh vào sau lưng: x1,5, làm tròn lên
   shieldFront: 0.5,    // lính khiên chặn một nửa sát thương tầm xa từ phía trước, ít nhất vẫn mất 1
   garrison: { range: 6, attack: 2, cooldown: 1.5 },     // nhà tự bắn khi có nhóm đồn trú
+  // Người tạo game chốt 11/12/2026: nâng vương quốc (nhà chính) tốn vàng + Tri thức; phần tử k là lên cấp k + 2.
+  kingdom: [
+    { gold: 150, know: 60, time: 20, hp: 20 },
+    { gold: 300, know: 150, time: 30, hp: 20 },
+  ],
 };
+
+// Cây nâng cấp: chỉ tốn Tri thức, xong ngay, chỉ áp dụng cho quân tuyển sau đó (người tạo game chốt 11/12/2026).
+export interface Bonus { hp?: number; attack?: number; range?: number; speed?: number; gold?: number; capture?: number }
+export const TECH: Record<Tech, { cost: number; level: number; need?: Tech; kinds: Kind[]; bonus: Bonus }> = {
+  shield:    { cost: 40,  level: 1, kinds: ['soldier'], bonus: { hp: 3 } },
+  forge:     { cost: 100, level: 2, need: 'shield', kinds: ['soldier', 'spearman'], bonus: { attack: 1 } },
+  longbow:   { cost: 50,  level: 1, kinds: ['archer'], bonus: { range: 1 } },
+  ironArrow: { cost: 90,  level: 2, need: 'longbow', kinds: ['archer'], bonus: { attack: 1 } },
+  warhorse:  { cost: 60,  level: 2, kinds: ['cavalry'], bonus: { hp: 2 } },
+  gallop:    { cost: 90,  level: 2, need: 'warhorse', kinds: ['cavalry'], bonus: { speed: 1 } },
+  pickaxe:   { cost: 50,  level: 1, kinds: ['miner'], bonus: { gold: 0.25 } },      // thợ mỏ đào thêm 25%
+  banner:    { cost: 50,  level: 1, kinds: ['pioneer'], bonus: { capture: 0.25 } }, // chiếm ô nhanh hơn 25%
+  heavyShot: { cost: 120, level: 3, kinds: ['ram'], bonus: { attack: 4 } },
+};
+export const TECHS = Object.keys(TECH) as Tech[];   // thứ tự bit, chỉ thêm vào cuối
 
 interface UnitStats {
   hp: number; speed: number; cost?: number; train?: number; captures?: boolean;
   attack?: number; windup?: number; cooldown?: number; range?: number; aggro?: number; leash?: number; respawn?: number;
-  ranged?: boolean;
+  ranged?: boolean; level?: number; siege?: boolean;   // level: cấp vương quốc cần để tuyển; siege: chỉ đánh công trình
 }
 // Quốc vương tự đánh địch sát bên, người chơi lo di chuyển. Lính khiên là quân cận chiến, Tấn công 1 theo GDD.
 // Chỉ quốc vương và lính mở đất chiếm được ô (người tạo game chốt 11/12/2026).
@@ -70,8 +94,37 @@ export const UNIT: Record<Kind, UnitStats> = {
   archer:  { cost: 75, train: 6, hp: 6, speed: 3.5, ranged: true,
              attack: 2, windup: 0.5, cooldown: 1.5, range: 5, aggro: 6, leash: 6 },
   pioneer: { cost: 50, train: 4, hp: 6, speed: 4, captures: true },   // lính mở đất: không đánh, chỉ chiếm ô
+  // Mở khi vương quốc cấp 2 (lính giáo, kỵ binh) và cấp 3 (máy phá thành), người tạo game chốt 11/12/2026.
+  spearman: { cost: 45, train: 4, hp: 7, speed: 3, level: 2,
+              attack: 2, windup: 0.35, cooldown: 1.5, range: 1.5, aggro: 4, leash: 6 },
+  cavalry:  { cost: 90, train: 6, hp: 8, speed: 6, level: 2,
+              attack: 2, windup: 0.35, cooldown: 1, range: 0.9, aggro: 5, leash: 8 },
+  ram:      { cost: 150, train: 10, hp: 20, speed: 1.5, level: 3, siege: true,
+              attack: 8, windup: 1, cooldown: 2, range: 0.9, aggro: 6, leash: 8 },
 };
-export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
+export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer', 'spearman', 'cavalry', 'ram'];
+export const RECRUITS = KINDS.slice(1) as Recruit[];
+
+// Chỉ số thật của một quân: chỉ số gốc cộng các nâng cấp có lúc nó được tuyển.
+const statCache = new Map<string, UnitStats & { gold: number; capture: number }>();
+export function statOf(u: { kind: Kind; tech: number }) {
+  const key = u.kind + u.tech;
+  let st = statCache.get(key);
+  if (!st) {
+    st = { ...UNIT[u.kind], gold: 1, capture: 1 };
+    TECHS.forEach((k, bit) => {
+      const t = TECH[k], b = t.bonus;
+      if (!(u.tech >> bit & 1) || !t.kinds.includes(u.kind)) return;
+      st!.hp += b.hp ?? 0; st!.speed += b.speed ?? 0; st!.gold += b.gold ?? 0; st!.capture += b.capture ?? 0;
+      if (b.attack) st!.attack = st!.attack! + b.attack;
+      if (b.range) { st!.range = st!.range! + b.range; st!.aggro = st!.aggro! + b.range; }
+    });
+    statCache.set(key, st);
+  }
+  return st;
+}
+export const hasTech = (s: State, side: Side, k: Tech) => !!(s.techs[side] >> TECHS.indexOf(k) & 1);
+export const houseMax = (level: number) => CONFIG.houseHp + CONFIG.kingdom.slice(0, level - 1).reduce((t, k) => t + k.hp, 0);   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
 export const FACE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const faceOf = (dx: number, dy: number) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : (dy >= 0 ? 1 : 3));
 
@@ -126,6 +179,7 @@ export function createState(): State {
     moves: { 1: { dx: 0, dy: 0 }, 2: { dx: 0, dy: 0 } },
     knowledge: { 1: 0, 2: 0 }, gold: { 1: CONFIG.startGold, 2: CONFIG.startGold }, msg: { 1: null, 2: null },
     houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false }, goldMult: { 1: 1, 2: 1 },
+    level: { 1: 1, 2: 1 }, upT: { 1: 0, 2: 0 }, techs: { 1: 0, 2: 0 },
     orders: { 1: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } }, 2: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } } },
     nextId: 1, ownerVer: 0, time: 0, winner: 0, forfeit: false, dirty: true,
   };
@@ -193,13 +247,15 @@ export function occupancy(s: State) {
   s.occ = new Map();
   s.contested.clear();
   for (const u of s.units) {
-    const st = UNIT[u.kind];
+    const st = statOf(u);
     if (u.hp <= 0 || !(st.captures || st.attack)) continue;   // thợ mỏ và quốc vương đã gục không tính
     const i = cellOf(u.x, u.y);
     let o = s.occ.get(i);
-    if (!o) s.occ.set(i, o = { n: [0, 0, 0], still: [0, 0, 0] });
+    if (!o) s.occ.set(i, o = { n: [0, 0, 0], still: [0, 0, 0], rate: [0, 0, 0] });
     o.n[u.side]++;
-    if (st.captures && !u.moving && !advancing(s, u)) o.still[u.side]++;   // quân đánh chỉ giữ ô, không chiếm
+    if (st.captures && !u.moving && !advancing(s, u)) {        // quân đánh chỉ giữ ô, không chiếm
+      o.still[u.side]++; o.rate[u.side] = Math.max(o.rate[u.side], st.capture);
+    }
   }
   for (const [i, o] of s.occ) if (o.n[1] && o.n[2]) s.contested.add(i);
 }
@@ -227,7 +283,7 @@ export function knowledgeRate(s: State, side: Side) {
 }
 
 export function goldRate(s: State, side: Side) {
-  const miners = s.units.filter(u => u.side === side && u.kind === 'miner' && u.mining).length;
+  const miners = s.units.reduce((t, u) => t + (u.side === side && u.kind === 'miner' && u.mining ? statOf(u).gold : 0), 0);
   return s.goldMult[side] * (CONFIG.baseGold + CONFIG.minerGold * miners + (s.heroes[side]?.mining ? CONFIG.heroGold : 0));   // đồn trú: thợ mỏ không đào
 }
 
@@ -286,9 +342,10 @@ function followPath(s: State, u: Unit, d: number) {
 // ===== Quân =====
 function addUnit(s: State, kind: Kind, side: Side, x: number, y: number, group: 0 | Group = 0) {
   const u: Unit = {
-    id: s.nextId++, kind, side, x, y, hp: UNIT[kind].hp, cd: 0, respawn: 0, group, face: side === 1 ? 0 : 2,
-    moving: false, mining: false, returning: false, path: null, hold: null, atk: null,
+    id: s.nextId++, kind, side, x, y, hp: 0, cd: 0, respawn: 0, group, face: side === 1 ? 0 : 2,
+    moving: false, mining: false, returning: false, path: null, hold: null, atk: null, tech: kind === 'hero' ? 0 : s.techs[side],
   };
+  u.hp = statOf(u).hp;
   s.units.push(u);
   if (kind === 'miner') u.hold = freeMineSpot(s, side, u);
   return u;
@@ -334,7 +391,7 @@ const reach = (u: Point, tg: Unit | Building) => dist(aim(u, tg), u);
 // Ưu tiên quân địch; không có quân nào trong tầm thì mới nhắm công trình.
 function nearestTarget(s: State, u: Unit, range: number): Unit | Building | null {
   let best: Unit | Building | null = null, bestD = range;
-  for (const v of s.units)
+  if (!UNIT[u.kind].siege) for (const v of s.units)
     if (v.side !== u.side && v.hp > 0) { const d = dist(u, v); if (d <= bestD) { best = v; bestD = d; } }
   if (best) return best;
   for (const b of s.buildings)
@@ -406,7 +463,7 @@ function moveHero(s: State, h: Unit, mv: Move, dt: number) {
 }
 
 function updateUnit(s: State, u: Unit, dt: number) {
-  const st = UNIT[u.kind], x0 = u.x, y0 = u.y;
+  const st = statOf(u), x0 = u.x, y0 = u.y;
   u.cd = Math.max(0, u.cd - dt);
   if (!strike(s, u, st, dt)) {
     let tg: Unit | Building | null = null;
@@ -489,11 +546,44 @@ export const doorLinked = (s: State, side: Side, b: Barracks) => s.owner[b.door]
 function recruit(s: State, side: Side, kind: Recruit, group = 1) {
   const hut = kind === 'miner', b = (hut ? s.huts : s.barracks)[side], cost = UNIT[kind].cost!;   // thợ mỏ ra từ lán thợ
   if (!b || !barracksReady(b)) return say(s, side, hut ? 'mNeedHut' : 'mNeedBarracks');
+  if ((UNIT[kind].level ?? 1) > s.level[side]) return say(s, side, 'mNeedLevel', { n: UNIT[kind].level! });
   if (b.queue.length >= CONFIG.queueMax) return say(s, side, 'mQueueFull', { n: CONFIG.queueMax });
   if (s.gold[side] < cost) return say(s, side, 'mNoGold', { n: Math.ceil(cost - s.gold[side]) });
   s.gold[side] -= cost;
   b.queue.push({ kind, t: 0, group });
   return true;
+}
+
+// Nâng vương quốc: trả vàng + Tri thức ngay, chờ đủ giây thì lên cấp và nhà thêm máu.
+function upgradeKingdom(s: State, side: Side) {
+  const k = CONFIG.kingdom[s.level[side] - 1];
+  if (!k) return say(s, side, 'mMaxLevel');
+  if (s.upT[side] > 0) return say(s, side, 'mUpBusy');
+  if (s.gold[side] < k.gold) return say(s, side, 'mNoGold', { n: Math.ceil(k.gold - s.gold[side]) });
+  if (s.knowledge[side] < k.know) return say(s, side, 'mNoKnow', { n: Math.ceil(k.know - s.knowledge[side]) });
+  s.gold[side] -= k.gold; s.knowledge[side] -= k.know; s.upT[side] = 1e-9;
+  s.msg[side] = null;
+  return true;
+}
+
+function research(s: State, side: Side, k: Tech) {
+  const t = TECH[k];
+  if (hasTech(s, side, k)) return say(s, side, 'mHaveTech');
+  if (t.level > s.level[side]) return say(s, side, 'mNeedLevel', { n: t.level });
+  if (t.need && !hasTech(s, side, t.need)) return say(s, side, 'mNeedTech', { k: t.need });
+  if (s.knowledge[side] < t.cost) return say(s, side, 'mNoKnow', { n: Math.ceil(t.cost - s.knowledge[side]) });
+  s.knowledge[side] -= t.cost; s.techs[side] |= 1 << TECHS.indexOf(k);
+  s.msg[side] = null;
+  return true;
+}
+
+function kingdomTick(s: State, side: Side, dt: number) {
+  if (s.upT[side] <= 0) return;
+  const k = CONFIG.kingdom[s.level[side] - 1];
+  if ((s.upT[side] += dt) < k.time) return;
+  s.upT[side] = 0; s.level[side]++;
+  const h = houseOf(s, side);
+  h.max = houseMax(s.level[side]); h.hp += k.hp;
 }
 
 // Nhà lính xây xong mới tuyển. Cửa mất kết nối về nhà thì hàng chờ dừng.
@@ -569,7 +659,7 @@ export function step(s: State, dt: number) {
   s.time += dt;
   for (const side of SIDES) moveHero(s, s.heroes[side], s.moves[side], dt);
   for (const u of s.units) if (u.kind !== 'hero' && u.hp > 0) updateUnit(s, u, dt);
-  for (const side of SIDES) houseFire(s, side, dt);
+  for (const side of SIDES) { houseFire(s, side, dt); kingdomTick(s, side, dt); }
   s.units = s.units.filter(u => u.kind === 'hero' || u.hp > 0);
   produce(s, dt);
 
@@ -580,7 +670,7 @@ export function step(s: State, dt: number) {
     if (!canCapture(s, side, i)) continue;
     let p = s.progress.get(i);
     if (!p || p.side !== side) s.progress.set(i, p = { side, t: 0 });
-    if (o.still[side]) p.t += dt;
+    if (o.still[side]) p.t += dt * o.rate[side];
     if (p.t >= CONFIG.captureSeconds) { s.owner[i] = side; s.ownerVer++; s.progress.delete(i); s.dirty = true; }
   }
   for (const [i, p] of s.progress) {                          // quân rời ô: tiến độ về 0
@@ -604,8 +694,10 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
   const cellOk = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < N;
   if (m.t === 'move') s.moves[side] = { dx: Math.sign(Number(m.dx) || 0), dy: Math.sign(Number(m.dy) || 0) };
   else if (m.t === 'build' && typeof m.c === 'number' && typeof m.r === 'number') placeBarracks(s, side, m.c, m.r, m.b === 'hut' ? 'hut' : 'barracks');
-  else if (m.t === 'recruit' && (m.kind === 'miner' || m.kind === 'soldier' || m.kind === 'archer' || m.kind === 'pioneer'))
-    recruit(s, side, m.kind, m.g === 2 || m.g === 3 ? m.g : 1);
+  else if (m.t === 'recruit' && RECRUITS.includes(m.kind as Recruit))
+    recruit(s, side, m.kind as Recruit, m.g === 2 || m.g === 3 ? m.g : 1);
+  else if (m.t === 'upgrade') upgradeKingdom(s, side);
+  else if (m.t === 'tech' && TECHS.includes(m.k as Tech)) research(s, side, m.k as Tech);
   else if (m.t === 'order' && (m.g === 1 || m.g === 2 || m.g === 3)) {
     if (m.c === 'advance' && cellOk(m.cell)) command(s, side, 'advance', m.g, m.cell);
     else if (m.c === 'hold') command(s, side, 'hold', m.g, cellOk(m.cell) ? m.cell : -1);
@@ -634,7 +726,7 @@ function quickLine(s: State) {
 }
 
 // ===== Ảnh chụp trạng thái gửi qua mạng =====
-export type UnitTuple = [number, number, Side, number, number, number, [number, number, number] | 0, number, number];
+export type UnitTuple = [number, number, Side, number, number, number, [number, number, number] | 0, number, number, number];
 export type BarracksTuple = [number, number, number, number, [number, number][]];
 export interface Snapshot {
   time: number; win: 0 | Side; ff: 0 | 1;
@@ -643,6 +735,7 @@ export interface Snapshot {
   prog: [number, Side, number][];
   bk: [BarracksTuple | null, BarracksTuple | null]; hut: [BarracksTuple | null, BarracksTuple | null];
   house: [number, number]; gold: [number, number]; know: [number, number];
+  kd: [[number, number, number], [number, number, number]];   // cấp, giây đang nâng, nâng cấp đã có
   msg: [[string, Msg['vars']] | null, [string, Msg['vars']] | null];
   own?: string;
 }
@@ -658,7 +751,7 @@ export function snapshot(s: State, withOwner: boolean): Snapshot {
     units: s.units.map(u => {
       const a = u.atk ? aim(u, u.atk.target) : null;
       return [u.id, KINDS.indexOf(u.kind), u.side, r2(u.x), r2(u.y), u.hp, a && u.atk ? [r2(u.atk.t), r2(a.x), r2(a.y)] : 0,
-              (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.group << 4), r2(u.respawn)];
+              (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.group << 4), r2(u.respawn), u.tech];
     }),
     ord: perSide(sd => [s.orders[sd][1].c, s.orders[sd][2].c] as [Cmd, Cmd]),
     prog: [...s.progress].map(([i, p]) => [i, p.side, r2(p.t)]),
@@ -667,6 +760,7 @@ export function snapshot(s: State, withOwner: boolean): Snapshot {
     house: perSide(sd => houseOf(s, sd).hp),
     gold: perSide(sd => r2(s.gold[sd])),
     know: perSide(sd => r2(s.knowledge[sd])),
+    kd: perSide(sd => [s.level[sd], r2(s.upT[sd]), s.techs[sd]] as [number, number, number]),
     msg: perSide(sd => { const m = s.msg[sd]; return m && [m.key, m.vars]; }),
   };
   if (withOwner) snap.own = Array.prototype.join.call(s.owner, '');   // mỗi ô một chữ số 0/1/2
@@ -688,10 +782,10 @@ export function applySnapshot(v: State, snap: Snapshot) {
   });
   if (relinkNeeded) relink(v);
   const old = new Map(v.units.map(u => [u.id, u]));
-  v.units = snap.units.map(([id, k, side, x, y, hp, atk, flags, respawn]) => {
-    const u: Unit = old.get(id) ?? { id, kind: KINDS[k], side, x, y, hp, cd: 0, respawn, group: 0, face: 0, moving: false, mining: false, returning: false, path: null, hold: null, atk: null };
+  v.units = snap.units.map(([id, k, side, x, y, hp, atk, flags, respawn, tech]) => {
+    const u: Unit = old.get(id) ?? { id, kind: KINDS[k], side, x, y, hp, cd: 0, respawn, group: 0, face: 0, moving: false, mining: false, returning: false, path: null, hold: null, atk: null, tech };
     return Object.assign(u, {
-      kind: KINDS[k], side, x, y, hp, respawn,
+      kind: KINDS[k], side, x, y, hp, respawn, tech,
       atk: atk ? { t: atk[0], target: { x: atk[1], y: atk[2] } } : null,
       mining: !!(flags & 1), moving: !!(flags & 2), face: (flags >> 2) & 3, group: ((flags >> 4) & 3) as 0 | Group,
     });
@@ -699,7 +793,8 @@ export function applySnapshot(v: State, snap: Snapshot) {
   for (const u of v.units) if (u.kind === 'hero') v.heroes[u.side] = u;
   v.progress = new Map(snap.prog.map(([i, side, t]) => [i, { side, t }]));
   SIDES.forEach((sd, k) => {
-    houseOf(v, sd).hp = snap.house[k];
+    [v.level[sd], v.upT[sd], v.techs[sd]] = snap.kd[k];
+    Object.assign(houseOf(v, sd), { hp: snap.house[k], max: houseMax(v.level[sd]) });
     v.orders[sd][1].c = snap.ord[k][0]; v.orders[sd][2].c = snap.ord[k][1];
     v.gold[sd] = snap.gold[k];
     v.knowledge[sd] = snap.know[k];
@@ -890,6 +985,39 @@ export function selfTest() {
   applyInput(rq, 1, { t: 'recruit', kind: 'archer', g: 2 });
   run(rq, UNIT.archer.train! + 0.1);
   ok(rq.units.some(u => u.kind === 'archer' && u.group === 2), 'recruit into group');
+
+  // Vương quốc: lên cấp tốn vàng + Tri thức, mở lính mới; nâng cấp chỉ cho quân tuyển sau
+  const kg = createState();
+  kg.gold[1] = 1000; placeBarracks(kg, 1, 16, 24); run(kg, CONFIG.barracks.build + 0.1);
+  ok(!recruit(kg, 1, 'cavalry') && kg.msg[1]?.key === 'mNeedLevel', 'cavalry needs level 2');
+  kg.knowledge[1] = 10;
+  ok(!upgradeKingdom(kg, 1) && kg.msg[1]?.key === 'mNoKnow', 'level needs knowledge');
+  kg.knowledge[1] = 100; kg.gold[1] = 1000;
+  ok(upgradeKingdom(kg, 1) && kg.gold[1] === 850 && kg.knowledge[1] === 40 && !upgradeKingdom(kg, 1), 'level cost');
+  run(kg, 19.5);
+  ok(kg.level[1] === 1, 'level waits');
+  run(kg, 0.6);
+  ok(kg.level[1] === 2 && houseOf(kg, 1).max === 220 && houseOf(kg, 1).hp === 220, 'level 2');
+  kg.knowledge[1] = 300; kg.gold[1] = 1000;
+  ok(!research(kg, 1, 'forge') && kg.msg[1]?.key === 'mNeedTech' && !research(kg, 1, 'heavyShot'), 'tech needs');
+  const old = addUnit(kg, 'soldier', 1, 30.5, 10.5);
+  ok(research(kg, 1, 'shield') && kg.knowledge[1] === 260 && research(kg, 1, 'forge') && !research(kg, 1, 'shield'), 'tech research');
+  const nu = addUnit(kg, 'soldier', 1, 30.5, 12.5);
+  ok(old.hp === 10 && statOf(old).attack === 1 && nu.hp === 13 && statOf(nu).attack === 2, 'tech future only');
+  ok(recruit(kg, 1, 'cavalry') && !recruit(kg, 1, 'ram'), 'level unlocks');
+  const sv = createState(); applySnapshot(sv, JSON.parse(JSON.stringify(snapshot(kg, false))));
+  ok(sv.level[1] === 2 && hasTech(sv, 1, 'forge') && houseOf(sv, 1).max === 220 && sv.units.find(u => u.id === nu.id)?.tech === kg.techs[1], 'snapshot kingdom');
+  // Máy phá thành chỉ đánh nhà; Cuốc tốt và Cờ hiệu
+  const rm = createState(), ram = addUnit(rm, 'ram', 1, 30.5, 10.5), foe2 = addUnit(rm, 'soldier', 2, 31.2, 10.5);
+  ram.hold = cellOf(ram.x, ram.y); foe2.hold = cellOf(foe2.x, foe2.y); foe2.hp = 99;
+  run(rm, 3);
+  ok(foe2.hp > 90 - 3 && !ram.atk, 'ram ignores troops');
+  rm.techs[1] = 1 << TECHS.indexOf('pickaxe') | 1 << TECHS.indexOf('banner');
+  const fast = addUnit(rm, 'pioneer', 1, 24.5, 40.5);
+  fast.hold = idx(24, 40); run(rm, 3.3);
+  ok(rm.owner[idx(24, 40)] === 1, 'banner captures faster');
+  addUnit(rm, 'miner', 1, 11.5, 36.5); run(rm, 12);
+  ok(Math.abs(goldRate(rm, 1) - 1.25) < 1e-9, 'pickaxe');
 
   const m = createState();
   applyInput(m, 1, { t: 'move', dx: 5, dy: 'x' });
