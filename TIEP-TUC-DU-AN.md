@@ -120,7 +120,6 @@ Với cả bốn cách, hai Chrome đặt tên, tạo phòng, vào phòng, thấ
 - Không bắt buộc đặt tên. Người chưa đặt tên hiện trong phòng là "Player" kèm số thứ tự vào phòng: Player 1 là người tạo phòng, Player 2 là người vào sau. Khách không vào bảng xếp hạng.
 - Giới hạn tạo người chơi theo địa chỉ mạng: xem mục bên dưới.
 
-Trang chơi thử trên claude.ai chỉ còn chế độ một mình.
 
 ### Kiểm tra phiên bản · 11/12/2026
 
