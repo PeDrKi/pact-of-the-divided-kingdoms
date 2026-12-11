@@ -2,17 +2,21 @@
 // Chạy ở trình duyệt khi chơi một mình; không đụng tới PvP.
 import {
   C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, canCapture, canPlaceBarracks, center, createState,
-  dist, houseOf, idx, step,
+  TECH, dist, hasTech, houseOf, idx, step,
 } from './core.ts';
-import type { Recruit, Side, State, Works } from './core.ts';
+import type { Recruit, Side, State, Tech, Works } from './core.ts';
 
 export type Level = 'easy' | 'normal' | 'hard';
-// Người tạo game chốt 11/12/2026: vàng của bot so với người chơi, giây giữa hai đợt đánh.
-export const LEVELS: Record<Level, { gold: number; wave: number }> = {
-  easy:   { gold: 0.7, wave: 120 },
-  normal: { gold: 1,   wave: 90 },
-  hard:   { gold: 1.3, wave: 70 },
+// Người tạo game chốt 11/12/2026: vàng của bot so với người chơi, giây giữa hai đợt đánh,
+// cấp vương quốc cao nhất bot nâng tới (Dễ chỉ lên cấp 2) và có mua nâng cấp hay không.
+export const LEVELS: Record<Level, { gold: number; wave: number; kingdom: number; techs: boolean }> = {
+  easy:   { gold: 0.7, wave: 120, kingdom: 2, techs: false },
+  normal: { gold: 1,   wave: 90,  kingdom: 3, techs: true },
+  hard:   { gold: 1.3, wave: 70,  kingdom: 3, techs: true },
 };
+const TECH_ORDER: Tech[] = ['shield', 'pickaxe', 'longbow', 'forge', 'warhorse', 'heavyShot', 'ironArrow', 'banner', 'gallop'];
+// Quân đánh tuyển lần lượt theo cấp vương quốc.
+const MIX: Recruit[][] = [[], ['soldier', 'soldier', 'archer'], ['soldier', 'spearman', 'archer', 'cavalry'], ['soldier', 'spearman', 'archer', 'cavalry', 'ram']];
 const SIDE: Side = 2, FOE: Side = 1;
 const THINK = 0.5;                       // giây giữa hai lần bot nghĩ
 const MINERS = 3;                        // tuyển thêm thợ cho đủ số này trước khi ra quân
@@ -85,8 +89,17 @@ function economy(s: State, b: Bot) {
   if (!bk) return build('barracks', idx(78, 26));
   if (bk.queue.length >= 2) return;
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
+  // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
+  const army = s.units.filter(u => u.side === SIDE && u.group === 1).length;   // có ít nhất 3 quân rồi mới để dành nâng nhà
+  const lv = s.level[SIDE], next = CONFIG.kingdom[lv - 1], wantUp = !!next && lv < LEVELS[b.level].kingdom && !s.upT[SIDE] && army >= 3;
+  if (wantUp && s.knowledge[SIDE] >= next.know) { if (gold >= next.gold) send(s, { t: 'upgrade' }); return; }
+  if (LEVELS[b.level].techs) {
+    const keep = wantUp ? next.know : 0;
+    const k = TECH_ORDER.find(k => !hasTech(s, SIDE, k) && TECH[k].level <= lv && (!TECH[k].need || hasTech(s, SIDE, TECH[k].need!)));
+    if (k && s.knowledge[SIDE] - keep >= TECH[k].cost) send(s, { t: 'tech', k });
+  }
   if (b.attacking) return;                                                 // đợt đang đi: để dành vàng cho đợt sau đông hơn
-  const kind: Recruit = b.mix % 3 === 2 ? 'archer' : 'soldier';            // hai khiên một cung
+  const mix = MIX[lv], kind = mix[b.mix % mix.length];
   if (gold >= UNIT[kind].cost!) { send(s, { t: 'recruit', kind, g: 1 }); b.mix++; }
 }
 
@@ -144,6 +157,7 @@ export function botTest() {
   ok(GATES.every(g => s.owner[g] === 2), 'bot takes gate');
   play(200);
   ok(b.wave >= 1 && (houseOf(s, 1).hp < CONFIG.houseHp || s.winner === 2), 'bot attacks house');
+  ok(s.level[2] >= 2 && s.techs[2] > 0, 'bot kingdom and techs');
   const e = createState();
   createBot(e, 'easy');
   ok(e.goldMult[2] === 0.7 && e.goldMult[1] === 1, 'easy gold');

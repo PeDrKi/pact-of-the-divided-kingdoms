@@ -2,7 +2,7 @@
 import {
   CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
   createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
-  type Side, type State, type Works,
+  RECRUITS, TECH, TECHS, hasTech, type Recruit, type Side, type State, type Tech, type Works,
 } from '../../shared/core.ts';
 import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
@@ -23,7 +23,7 @@ let bot: Bot | null = null;          // chơi một mình: có bot là đấu th
 let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
 const BUILD_KEYS = ['hut', 'barracks'];                    // B+1, B+2
-const BARRACKS_UNITS = ['pioneer', 'soldier', 'archer'];   // T+2 rồi 1, 2, 3
+const BARRACKS_UNITS = ['pioneer', 'soldier', 'archer', 'spearman', 'cavalry', 'ram'];   // T+2 rồi 1–6
 // Giữ B/T rồi bấm số, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây. 'T2': đã chọn nhà lính, chờ số chọn quân.
 let chord: '' | 'B' | 'T' | 'T2' = '', chordAt = 0;
 const CHORD_MS = 2000;
@@ -77,7 +77,7 @@ function updateHud(s: State) {
     box(t('hMatch'), [play === 'online'
       ? t('roomLine', { code: esc(room), me: who(side), side: t('side' + side), opp: who(other(side)) })
       : bot ? t('botLine', { lv: t(bot.level) }) : t('sandbox'), t('legend')]);
-  const tab = hubTab === 'queue' ? queueHtml(s) : hubTab === 'keys' ? keysHtml() : hubTab === 'settings' ? settingsHtml() : html;
+  const tab = hubTab === 'queue' ? queueHtml(s) : hubTab === 'keys' ? keysHtml() : hubTab === 'settings' ? settingsHtml() : hubTab === 'kingdom' ? kingdomHtml(s) : html;
   for (const b of tabBtns) { setText(b, t('tab_' + b.dataset.tab)); b.classList.toggle('on', hubOpen && b.dataset.tab === hubTab); }
   setText($('hubToggle').lastElementChild as HTMLElement, t(hubOpen ? 'infoHide' : 'infoShow'));
   if (tab !== hudHtml) hud.innerHTML = hudHtml = tab;
@@ -101,6 +101,31 @@ function queueHtml(s: State) {
     ].filter(Boolean);
     return box(t(kind) + ` · ${w ? w.hp : 0}/${CONFIG[kind].hp}`, lines);
   }).join('');
+}
+
+// Vương quốc: cấp nhà, nút nâng, cây nâng cấp theo nhánh. Nâng cấp chỉ áp dụng cho quân tuyển sau.
+const BRANCHES: [string, Tech[]][] = [
+  ['brInf', ['shield', 'forge']], ['brArch', ['longbow', 'ironArrow']], ['brCav', ['warhorse', 'gallop']],
+  ['brLog', ['pickaxe', 'banner']], ['brSiege', ['heavyShot']],
+];
+function kingdomHtml(s: State) {
+  const side = view.mySide, lv = s.level[side], next = CONFIG.kingdom[lv - 1], house = houseOf(s, side);
+  const unlock = (n: number) => RECRUITS.filter(k => (UNIT[k].level ?? 1) === n).map(k => t('u' + k)).join(', ');
+  const kd = [t('kdLine', { lv, hp: Math.max(0, house.hp), max: house.max, k: Math.floor(s.knowledge[side]) })];
+  if (!next) kd.push(t('kdMax'));
+  else if (s.upT[side] > 0) kd.push(t('kdBusy', { n: lv + 1, p: Math.floor(s.upT[side] / next.time * 100) }));
+  else kd.push(t('kdNext', { n: lv + 1, g: next.gold, k: next.know, s: next.time }),
+    `${t('kdUnlock', { u: unlock(lv + 1) })} <button type="button" data-up="1">${t('bUp')}</button>`);
+  kd.push(t('tFuture'));
+  const tech = (k: Tech) => {
+    const d = TECH[k], have = hasTech(s, side, k);
+    const why = have ? `<span class="have">${t('tHave')}</span>`
+      : d.level > lv ? `<span class="lock">${t('tLevel', { n: d.level })}</span>`
+      : d.need && !hasTech(s, side, d.need) ? `<span class="lock">${t('tNeed', { k: t('tech_' + d.need) })}</span>`
+      : `<button type="button" data-tech="${k}">${t('tBuy', { c: d.cost })}</button>`;
+    return `<b>${t('tech_' + k)}</b> ${t('tdesc_' + k)} ${why}`;
+  };
+  return box(t('tab_kingdom'), kd, 'wrap') + BRANCHES.map(([h, ks]) => box(t(h), ks.map(tech), 'tech')).join('');
 }
 
 const keysHtml = () =>
@@ -143,6 +168,9 @@ hud.addEventListener('click', e => {
   if (k === 'lang') { setLang(v as 'vi' | 'en'); applyLang(); }
   else if (k === 'tips') { showTips = v === '1'; localStorage.setItem('pdk-tips', v); }
   else if (k === 'open') { openOnStart = v === '1'; localStorage.setItem('pdk-info', v); }
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tech], [data-up]');
+  if (el?.dataset.up) send({ t: 'upgrade' });
+  else if (el?.dataset.tech) send({ t: 'tech', k: el.dataset.tech as Tech });
 });
 const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
 
@@ -154,6 +182,7 @@ function updateBar(s: State) {
     ['hut', 'bHut', CONFIG.hut.cost, !hut], ['miner', 'bMiner', UNIT.miner.cost!, hutReady],
     ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['pioneer', 'bPioneer', UNIT.pioneer.cost!, ready],
     ['soldier', 'bSoldier', UNIT.soldier.cost!, ready], ['archer', 'bArcher', UNIT.archer.cost!, ready],
+    ...(['spearman', 'cavalry', 'ram'] as const).map(k => [k, 'b' + k, UNIT[k].cost!, ready && s.level[side] >= UNIT[k].level!] as [string, string, number, boolean]),
   ];
   for (const [act, key, cost, usable] of btns) {
     const el = barEls.btn[act];
@@ -173,13 +202,13 @@ function updateBar(s: State) {
   const net = play !== 'online' || ended ? ''
     : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
     : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
-  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : (chordOn('T2') ? t('pickUnit') : chordOn('B') ? t('pickBuild') : chordOn('T') ? t('pickWorks') : view.placing ? t('placeHint') : showTips ? t('hint') : '')));
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars.k ? { ...msg.vars, k: t('tech_' + msg.vars.k) } : msg.vars) : (chordOn('T2') ? t('pickUnit') : chordOn('B') ? t('pickBuild') : chordOn('T') ? t('pickWorks') : view.placing ? t('placeHint') : showTips ? t('hint') : '')));
   barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
 function act(name: string) {
   if (play === 'lobby' || ended) return;
-  if (name === 'miner' || name === 'soldier' || name === 'archer' || name === 'pioneer') { send({ t: 'recruit', kind: name, g: view.sel }); return; }
+  if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit, g: view.sel }); return; }
   const kind: Works = name === 'hut' ? 'hut' : 'barracks';
   // Đã có nhà hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
   if ((kind === 'hut' ? state.huts : state.barracks)[view.mySide] || state.gold[view.mySide] < CONFIG[kind].cost) send({ t: 'build', c: -1, r: -1, b: kind });
@@ -437,6 +466,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
   else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
   else if (e.code === 'KeyI') toggleInfo();
+  else if (e.code === 'KeyK') { if (hubOpen && hubTab === 'kingdom') toggleInfo(false); else { hubTab = 'kingdom'; toggleInfo(true); } }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
