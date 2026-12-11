@@ -198,3 +198,12 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 ### Gọn thanh dưới · 12/12/2026
 
 Người tạo game thấy thanh thông tin bên dưới vướng. Bảng thông tin (quốc vương, nhóm quân, Xưởng Cổ, điều khiển) giờ ẩn mặc định, bật hoặc tắt bằng phím **I** hoặc nút "Hiện thông tin", trình duyệt nhớ lựa chọn. Lời nhắc chuyển thành nhãn nổi ở đáy bản đồ, không chiếm chỗ ở thanh nút. Nút trên thanh nhỏ lại.
+
+### Bảng trên cùng (hub) · 12/12/2026
+
+Người tạo game yêu cầu: bảng thông tin chuyển lên trên màn hình, ẩn được, có Cài đặt, Thông số, Hàng đợi và danh sách phím tắt. Hàng thẻ **Thông số · Hàng đợi · Phím tắt · Cài đặt** luôn hiện ở trên; bấm thẻ để mở, bấm lại thẻ đang mở hoặc phím **I** để ẩn.
+- Thông số: quốc vương, nhóm quân, Xưởng Cổ, hai phe, trận đấu.
+- Hàng đợi: lán thợ và nhà lính, máu nhà, đang xây %, quân đang tuyển và số giây còn lại, quân đang chờ.
+- Phím tắt: toàn bộ phím (phím thử chỉ hiện ở chế độ Thử luật).
+- Cài đặt: ngôn ngữ, bật/tắt lời nhắc trên bản đồ, mở bảng khi vào trận (mặc định tắt). Lưu trong trình duyệt (`pdk-tab`, `pdk-tips`, `pdk-info`).
+Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi ngắn.
