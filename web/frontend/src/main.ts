@@ -4,7 +4,7 @@ import {
   controlled, createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
-import { NAME, PROTOCOL, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
 import { draw, resize, type View } from './render.ts';
@@ -15,7 +15,8 @@ const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1, sel
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
 let state: State = createState();   // chơi một mình: trạng thái thật; online: dựng lại từ ảnh chụp của máy chủ
-let room = '', ws: WebSocket | null = null, ended = false;
+let room = '', ws: WebSocket | null = null, ended = false, lostKey = 'netLost';
+let seat = '', dropAt = 0, oppAwayUntil = 0;   // rớt mạng: thời điểm mất kết nối; đối thủ rớt: hạn chờ (performance.now)
 let names: [string | null, string | null] = [null, null];
 let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
@@ -98,8 +99,12 @@ function updateBar(s: State) {
   else if (!doorLinked(s, side, b)) q = t('qPaused');
   else q = t('qTrain', { unit: t('u' + b.queue[0].kind), s: num(UNIT[b.queue[0].kind].train! - b.queue[0].t), n: b.queue.length - 1 });
   setText(barEls.queue, q);
-  setText(barEls.msg, msg ? t(msg.key, msg.vars) : t(view.placing ? 'placeHint' : 'hint'));
-  barEls.msg.classList.toggle('bad', !!msg);
+  const left = (until: number) => Math.max(0, Math.ceil((until - performance.now()) / 1000));
+  const net = play !== 'online' || ended ? ''
+    : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
+    : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : t(view.placing ? 'placeHint' : 'hint')));
+  barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
 function act(name: string) {
@@ -199,7 +204,7 @@ function closeSocket() {
 }
 
 function showLobby() {
-  play = 'lobby'; ended = false; view.placing = false;
+  play = 'lobby'; ended = false; view.placing = false; lostKey = 'netLost';
   closeSocket();
   result.classList.add('hidden'); lobby.classList.remove('hidden');
   lobbyMsg('');
@@ -219,23 +224,33 @@ async function connect(code: string) {
   if (!(await saveName())) return;
   closeSocket();
   lobbyMsg('netConnecting');
-  room = code;
+  room = code; seat = ''; dropAt = 0; oppAwayUntil = 0;
+  openSocket();
+}
+
+// Mở kết nối phòng. Có seat là vào lại trận đang đấu sau khi rớt mạng.
+function openSocket() {
   let sock: WebSocket;
-  try { sock = new WebSocket(roomUrl(code)); } catch { lobbyMsg('netFail'); return; }
+  try { sock = new WebSocket(roomUrl(room) + (seat ? '&seat=' + seat : '')); } catch { dropped(); return; }
   ws = sock;
+  const stop = (key: string) => { closeSocket(); if (play === 'online') { lostKey = key; showResult(true); } else lobbyMsg(key); };
   sock.onmessage = e => {
     if (ws !== sock) return;
     let m: ServerMsg;
     try { m = JSON.parse(String(e.data)); } catch { return; }
-    if (m.t === 'version' || (m.t === 'hello' && m.v !== PROTOCOL)) { lobbyMsg('netOld'); closeSocket(); return; }
+    if (m.t === 'version' || (m.t === 'hello' && m.v !== PROTOCOL)) { stop('netOld'); return; }
     if (m.t === 'hello') {
       view.mySide = m.side === 2 ? 2 : 1;
+      seat = m.seat; dropAt = 0;
       if (profile) sock.send(JSON.stringify({ t: 'auth', token: profile.token } satisfies ClientMsg));
-      lobbyMsg('', code);
+      if (play === 'lobby') lobbyMsg('', room);
     } else if (m.t === 'full') lobbyMsg('netFull');
+    else if (m.t === 'gone') stop('netGone');
     else if (m.t === 'names') names = m.names;
+    else if (m.t === 'away') { if (m.side !== view.mySide) oppAwayUntil = m.s ? performance.now() + m.s * 1000 : 0; }
     else if (m.t === 'start') {
-      play = 'online'; ended = false; view.placing = false; view.sel = 1;
+      const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
+      play = 'online'; ended = false; view.placing = false; if (!back) view.sel = 1;
       state = createState(); sentMove = { dx: 0, dy: 0 };
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
@@ -248,15 +263,24 @@ async function connect(code: string) {
     if (ws !== sock) return;
     ws = null;
     if (play === 'lobby' && lobbyState.key !== 'netFull') lobbyMsg('netFail');
-    else if (play === 'online' && !ended) showResult(true);
+    else if (play === 'online' && !ended) dropped();
   };
+}
+
+// Rớt mạng giữa trận: thử vào lại mỗi giây cho tới hết thời gian chờ của máy chủ.
+function dropped() {
+  if (play !== 'online' || ended) return;
+  if (!dropAt) dropAt = performance.now();
+  sentMove = { dx: 0, dy: 0 };
+  if (!seat || performance.now() - dropAt > RECONNECT_S * 1000) { lostKey = 'netLost'; showResult(true); return; }
+  setTimeout(() => { if (play === 'online' && !ended && !ws) openSocket(); }, 1000);
 }
 
 function showResult(lost = false) {
   ended = true; view.placing = false;
   const s = state;
   let title: string, sub = '';
-  if (lost || !s.winner) title = t('netLost');
+  if (lost || !s.winner) title = t(lostKey);
   else if (play === 'online') {
     title = s.winner === view.mySide ? t('youWin') : t('youLose');
     sub = s.forfeit ? t('oppLeft') : t('houseFell', { side: t('side' + other(s.winner)) });

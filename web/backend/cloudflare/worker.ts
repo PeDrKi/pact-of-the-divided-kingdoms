@@ -70,7 +70,11 @@ export class Room {
     let c = this.cache.get(ws);
     if (!c) {
       const a = ws.deserializeAttachment() as Attachment;
-      c = { ws, side: a.side, player: a.player, send: d => { try { ws.send(d); } catch { /* vừa đóng */ } } };
+      c = {
+        ws, side: a.side, player: a.player,
+        send: d => { try { ws.send(d); } catch { /* vừa đóng */ } },
+        close: () => { try { ws.close(4002, 'replaced'); } catch { /* đã đóng */ } },
+      };
       this.cache.set(ws, c);
     }
     return c;
@@ -98,7 +102,7 @@ export class Room {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Cần kết nối WebSocket', { status: 426 });
     const url = new URL(req.url), code = (url.searchParams.get('room') ?? '').toUpperCase();
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
-    const room = this.game(code), side = room.admit(url.searchParams.get('v'));
+    const room = this.game(code), side = room.admit(url.searchParams.get('v'), url.searchParams.get('seat'));
     if (typeof side === 'object') {
       server.accept();
       server.send(JSON.stringify(side));

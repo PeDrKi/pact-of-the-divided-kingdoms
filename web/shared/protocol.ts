@@ -3,7 +3,8 @@
 import type { Cmd, Recruit, Side, Snapshot } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
+export const RECONNECT_S = 30;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
 
@@ -19,8 +20,10 @@ export type ClientMsg =
 
 // Máy chủ gửi xuống
 export type ServerMsg =
-  | { t: 'hello'; side: Side; v: number }
+  | { t: 'hello'; side: Side; v: number; seat: string }   // seat: mã giữ chỗ, gửi lại qua ?seat= để vào lại trận khi rớt mạng
   | { t: 'full' }
+  | { t: 'gone' }                                         // vào lại không được: trận đã kết thúc hoặc mã giữ chỗ sai
+  | { t: 'away'; side: Side; s: number }                  // một bên rớt mạng, còn s giây để vào lại; s = 0 là đã vào lại
   | { t: 'version'; v: number }
   | { t: 'start' }
   | { t: 'names'; names: [string | null, string | null] }

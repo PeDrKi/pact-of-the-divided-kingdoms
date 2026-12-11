@@ -80,7 +80,7 @@ Repo kiểm tra ngày 11/12/2026 vẫn trống (chưa có commit), nên dùng ph
 
 **Cách chạy:** máy chủ chạy trận. Mỗi phòng chạy chính luật trong `shared/core.ts` với 20 nhịp mỗi giây (trên Cloudflare là một Durable Object, trên Node là một đối tượng trong tiến trình). Hai trình duyệt chỉ gửi lệnh (đi, xây, tuyển, đưa lính) và vẽ lại ảnh chụp trạng thái. Lệnh gửi lên được kiểm tra, mỗi người tối đa 30 lệnh/giây. Phòng đang chờ người thứ hai dùng Hibernation API nên không tốn hạn mức.
 
-**Sảnh:** Tạo phòng PvP sinh mã 5 ký tự, người kia nhập mã để vào. Người tạo phòng là Valewatch, người vào sau là Stoneford. Phòng đã có trận thì người thứ ba không vào được. Ai thoát giữa trận thì xử thua.
+**Sảnh:** Tạo phòng PvP sinh mã 5 ký tự, người kia nhập mã để vào. Người tạo phòng là Valewatch, người vào sau là Stoneford. Phòng đã có trận thì người thứ ba không vào được. Ai thoát giữa trận thì xử thua (từ 11/12/2026: sau 30 giây chờ vào lại, xem mục "Vào lại trận khi rớt mạng").
 
 **Luật PvP (đề xuất, chờ bạn xác nhận):**
 - Garran là quốc vương Stoneford, cùng chỉ số với Alden: máu 30, Tấn công 3, tự đánh địch sát bên, gục thì hồi sinh sau 20 giây.
@@ -95,7 +95,7 @@ Repo kiểm tra ngày 11/12/2026 vẫn trống (chưa có commit), nên dùng ph
 
 **Hạn mức miễn phí (ước tính):** khoảng 170 trận 10 phút mỗi ngày. Hết hạn mức thì phòng mới phải chờ tới 7 giờ sáng hôm sau (giờ Việt Nam), không mất tiền. Vượt mức đó cần gói Workers Paid, từ 5 USD/tháng.
 
-**Chưa có:** nối lại khi rớt mạng, làm mượt chuyển động giữa hai ảnh chụp, đấu lại trong cùng phòng, tài khoản và xếp hạng.
+**Chưa có:** làm mượt chuyển động giữa hai ảnh chụp, đấu lại trong cùng phòng, tài khoản và xếp hạng.
 
 **Việc tiếp theo** là phần còn lại của bước 4: cung thủ, hai nhóm 1/2 cùng lệnh Tiến/Giữ tuyến/Rút lui. Mọi luật mới viết trong `shared/core.ts` thì PvP có luôn, trên mọi nền tảng.
 
@@ -154,9 +154,17 @@ Phần còn lại của bước 4, làm theo đề xuất gửi bạn ngày 11/1
 - Sửa lỗi cũ: chơi một mình, đặt nhà lính xong vẫn còn ở chế độ đặt nên cú chuột phải đầu tiên bị nuốt.
 - Giao thức tăng lên 2.
 
-**Tự kiểm tra** thêm 15 phép thử (tổng 56): sát thương sau lưng, khiên đỡ trước, cung bắn xa, đội hình, Tiến không chiếm dọc đường, hào quang, Space, đội trưởng gục và hồi sinh, đồn trú, tuyển vào nhóm, kiểm tra lệnh sai. Đã thử trên trình duyệt: tuyển vào hai nhóm, chuột phải xếp đội hình, Z/X/C/Space đổi đúng lệnh và quyền điều khiển.
+**Tự kiểm tra** thêm 17 phép thử (tổng 58): sát thương sau lưng, khiên đỡ trước, cung bắn xa, đội hình, Tiến không chiếm dọc đường, hào quang, Space, đội trưởng gục và hồi sinh, đồn trú, tuyển vào nhóm, kiểm tra lệnh sai. Đã thử trên trình duyệt: tuyển vào hai nhóm, chuột phải xếp đội hình, Z/X/C/Space đổi đúng lệnh và quyền điều khiển.
 
 **Lựa chọn tạm khác cần bạn xác nhận:**
 - Đồn trú một nhóm cũng làm thợ mỏ vào nhà và nhà bắn (không cần cả hai nhóm).
 - Đội trưởng không tốn vàng và không tính vào số quân của nhóm.
 - Nhân vật đang cầm không nhận lệnh nhóm.
+
+### Vào lại trận khi rớt mạng · 11/12/2026
+
+Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi người. Rớt mạng giữa trận thì trận vẫn chạy, không tạm dừng. Trình duyệt tự thử vào lại mỗi giây bằng mã đó, thanh dưới đếm ngược "Mất kết nối · đang vào lại trận". Đối thủ thấy "Đối thủ mất kết nối · chờ vào lại tối đa … giây". Vào lại được thì nhận lại toàn bộ bản đồ và đấu tiếp. Quá **30 giây** (số tạm, `RECONNECT_S` trong `web/shared/protocol.ts`) thì xử thua như thoát trận. Kết nối cũ còn treo bị đóng khi người đó vào lại. Mã giữ chỗ sai hoặc trận đã xong thì báo "Không vào lại được: trận đã kết thúc". Giao thức tăng lên 3.
+
+**Đã kiểm:** test backend (rớt, vào lại, mã sai, kết nối cũ treo, quá hạn thì thua). Chạy thật trên máy chủ Node và `wrangler dev`: rớt rồi vào lại thì đấu tiếp và nhận lại bản đồ, mã sai bị từ chối. Trên trình duyệt: cắt kết nối thì trang tự vào lại, đối thủ rớt thì hiện dòng đếm ngược.
+
+**Chưa có:** tải lại trang (F5) giữa trận chưa vào lại được, vì mã giữ chỗ chỉ nằm trong bộ nhớ trang. Nếu máy chủ Cloudflare khởi động lại giữa trận (ví dụ lúc triển khai bản mới) thì trận mất, người chơi thấy "Không vào lại được" hoặc "Có bản mới".

@@ -7,7 +7,7 @@ import { handleApi } from '../backend/api.ts';
 import { SIGNUP_LIMIT, ipKey, leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
 import { nodeSql, openDb } from '../backend/node/sql.ts';
 import { GameRoom, TICK_MS, type Conn } from '../backend/room.ts';
-import { PROTOCOL, type MatchRecord, type PlayerCreated } from '../shared/protocol.ts';
+import { PROTOCOL, RECONNECT_S, type MatchRecord, type PlayerCreated } from '../shared/protocol.ts';
 
 const MIGRATIONS = path.join(import.meta.dirname, '../backend/migrations');
 const fresh = () => nodeSql(openDb(':memory:', MIGRATIONS));
@@ -57,7 +57,7 @@ test('Bảng xếp hạng đếm thắng và số trận', async () => {
   assert.equal(me.games, 3);
 });
 
-test('Phòng PvP: hai người vào, người thứ ba bị từ chối, thoát giữa trận thì thua và trận được ghi', async () => {
+test('Phòng PvP: hai người vào, người thứ ba bị từ chối, rớt mạng vào lại được, quá hạn thì thua và trận được ghi', async () => {
   const sql = fresh();
   const pa = (await (await call(sql, 'POST', '/api/players', { name: 'Alden' })).json()) as PlayerCreated;
   const conns: Conn[] = [], saved: MatchRecord[] = [], inbox: string[][] = [[], []];
@@ -97,9 +97,40 @@ test('Phòng PvP: hai người vào, người thứ ba bị từ chối, thoát 
   assert.ok(snaps.length >= 3 && snaps[0].own?.length === 96 * 48, 'ảnh chụp đầu có bản đồ chủ đất');
   assert.ok(room.s!.heroes[2].x < 80.5, 'Garran đi sang trái theo lệnh');
 
+  // Rớt mạng: chưa xử thua ngay, vào lại bằng mã giữ chỗ thì đấu tiếp
+  const seatB = JSON.parse(inbox[1][0]).seat as string;
+  assert.match(seatB, /^[0-9a-f]{24}$/);
   conns.splice(conns.indexOf(b), 1);
   room.left(b);
-  await wait(10);
+  await wait(TICK_MS * 3);
+  assert.ok(room.running && !room.s!.winner, 'rớt mạng chưa thua ngay');
+  assert.deepEqual(inbox[0].map(d => JSON.parse(d)).find(m => m.t === 'away'), { t: 'away', side: 2, s: RECONNECT_S }, 'đối thủ được báo');
+  assert.deepEqual(room.admit(String(PROTOCOL), 'sai'), { t: 'gone' });
+  assert.equal(room.admit(String(PROTOCOL), seatB), 2);
+  inbox[1].length = 0;
+  const b2: Conn = { side: 2, player: null, send: d => inbox[1].push(d) };
+  conns.push(b2);
+  room.joined(b2);
+  assert.deepEqual(inbox[1].slice(0, 3).map(d => JSON.parse(d).t), ['hello', 'names', 'start']);
+  await wait(TICK_MS * 3);
+  assert.ok(inbox[1].some(d => d.includes('"own"')), 'vào lại thì nhận lại cả bản đồ chủ đất');
+
+  // Kết nối cũ còn treo bị đóng khi vào lại; nó đóng sau cũng không làm phe này bị tính là rớt
+  let closed = 0;
+  const b3: Conn = { side: 2, player: null, send: () => {} };
+  b2.close = () => { closed++; };
+  conns.push(b3);
+  room.joined(b3);
+  assert.equal(closed, 1);
+  room.left(b2);
+  conns.splice(conns.indexOf(b2), 1);
+  assert.equal(room.away[2], 0);
+
+  // Quá thời gian chờ thì xử thua
+  room.graceS = 0.1;
+  conns.splice(conns.indexOf(b3), 1);
+  room.left(b3);
+  await wait(TICK_MS * 6);
   assert.equal(room.running, false);
   assert.equal(room.s!.winner, 1);
   assert.deepEqual(saved.map(m => [m.p1, m.p2, m.winner, m.reason]), [[pa.id, null, 1, 'forfeit']]);

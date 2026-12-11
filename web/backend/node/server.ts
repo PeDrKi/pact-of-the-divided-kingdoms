@@ -73,7 +73,7 @@ const server = http.createServer(async (req, res) => {
 const rooms = new Map<string, { room: GameRoom; conns: Set<Conn> }>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 
-function join(code: string, v: string | null, ws: WebSocket) {
+function join(code: string, v: string | null, seat: string | null, ws: WebSocket) {
   let entry = rooms.get(code);
   if (!entry) {
     const conns = new Set<Conn>();
@@ -84,25 +84,26 @@ function join(code: string, v: string | null, ws: WebSocket) {
       stopTimer: h => clearInterval(h as NodeJS.Timeout),
       findPlayer: token => playerByToken(sql, token),
       saveMatch: m => recordMatch(sql, m),
+      ended: () => { if (!conns.size) rooms.delete(code); },
     });
     entry = { room, conns };
     rooms.set(code, entry);
   }
   const { room, conns } = entry;
-  const side = room.admit(v);
+  const side = room.admit(v, seat);
   if (typeof side === 'object') {
     ws.send(JSON.stringify(side));
     ws.close(4001, side.t);
     if (!conns.size) rooms.delete(code);
     return;
   }
-  const conn: Conn = { side, player: null, send: d => { if (ws.readyState === ws.OPEN) ws.send(d); } };
+  const conn: Conn = { side, player: null, send: d => { if (ws.readyState === ws.OPEN) ws.send(d); }, close: () => ws.close(4002, 'replaced') };
   conns.add(conn);
   ws.on('message', data => void room.message(conn, data.toString()));
   ws.on('close', () => {
     conns.delete(conn);
     room.left(conn);
-    if (!conns.size) { room.stop(); rooms.delete(code); }
+    if (!conns.size && !room.running) rooms.delete(code);   // đang đấu thì giữ phòng chờ người rớt mạng vào lại
   });
   room.joined(conn);
 }
@@ -111,7 +112,7 @@ server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const code = (url.searchParams.get('room') ?? '').toUpperCase();
   if (url.pathname !== '/ws' || !ROOM_CODE.test(code)) { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, ws => join(code, url.searchParams.get('v'), ws));
+  wss.handleUpgrade(req, socket, head, ws => join(code, url.searchParams.get('v'), url.searchParams.get('seat'), ws));
 });
 
 server.listen(PORT, HOST, () => console.log(`PDK server: http://${HOST}:${PORT} · database ${DB_FILE}`));
