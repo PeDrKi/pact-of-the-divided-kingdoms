@@ -190,3 +190,7 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 - **Lán thợ** (phím T): 30 vàng, xây 4 giây, chiếm 2×2 ô, máu 50, mỗi phe một cái, chỉ tuyển thợ mỏ. **Thợ mỏ** giá 25 vàng, tuyển 3 giây, vẫn đào 1 vàng/giây. Nhà lính không tuyển thợ mỏ nữa.
 - Như vậy thợ mỏ đầu tiên ra vào khoảng giây thứ 30. Bot cũng mở trận theo cách này: vua đào tới khi có nhà lính, giữ 2 lính mở đất ở nhóm 2 để chiếm ô, quân đánh ở nhóm 1.
 - Giao thức PvP lên **5**, vì có thêm loại quân và ảnh chụp có thêm Lán thợ. Phải deploy Cloudflare trước rồi mới gộp vào `main`.
+
+### Phím xây và tuyển · 12/12/2026
+
+**Người tạo game chốt 11/12/2026:** giữ **B** + số nhà để xây: B+1 Lán thợ, B+2 Nhà lính. Giữ **T** + số nhà để tuyển: T+1 thợ mỏ. T+2 rồi bấm thêm 1, 2 hoặc 3 để chọn Lính mở đất, Lính khiên hoặc Cung thủ (Esc để hủy). Bấm số không kèm B hay T thì vẫn chọn nhóm quân. Bỏ các phím cũ F, G, H, V. Phím thử Shift+B vẫn giữ. Danh sách nhà và quân nằm ở `BUILD_KEYS` và `BARRACKS_UNITS` trong `web/frontend/src/main.ts`.
