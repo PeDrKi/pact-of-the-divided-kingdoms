@@ -4,7 +4,7 @@ import {
   createState, doorLinked, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
-import { NAME, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { NAME, PROTOCOL, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
 import { draw, resize, type View } from './render.ts';
@@ -218,6 +218,7 @@ async function connect(code: string) {
     if (ws !== sock) return;
     let m: ServerMsg;
     try { m = JSON.parse(String(e.data)); } catch { return; }
+    if (m.t === 'version' || (m.t === 'hello' && m.v !== PROTOCOL)) { lobbyMsg('netOld'); closeSocket(); return; }
     if (m.t === 'hello') {
       view.mySide = m.side === 2 ? 2 : 1;
       if (profile) sock.send(JSON.stringify({ t: 'auth', token: profile.token } satisfies ClientMsg));

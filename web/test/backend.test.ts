@@ -7,7 +7,7 @@ import { handleApi } from '../backend/api.ts';
 import { leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
 import { nodeSql, openDb } from '../backend/node/sql.ts';
 import { GameRoom, TICK_MS, type Conn } from '../backend/room.ts';
-import type { MatchRecord, PlayerCreated } from '../shared/protocol.ts';
+import { PROTOCOL, type MatchRecord, type PlayerCreated } from '../shared/protocol.ts';
 
 const MIGRATIONS = path.join(import.meta.dirname, '../backend/migrations');
 const fresh = () => nodeSql(openDb(':memory:', MIGRATIONS));
@@ -77,12 +77,17 @@ test('Phòng PvP: hai người vào, người thứ ba bị từ chối, thoát 
     room.joined(c);
     return c;
   };
+  assert.deepEqual(room.admit(null), { t: 'version', v: PROTOCOL }, 'trình duyệt cũ không gửi phiên bản');
+  assert.deepEqual(room.admit(String(PROTOCOL + 1)), { t: 'version', v: PROTOCOL });
+  assert.equal(room.admit(String(PROTOCOL)), 1);
   const a = join(0);
+  assert.equal(JSON.parse(inbox[0][0]).v, PROTOCOL, 'lời chào có số phiên bản');
   await room.message(a, JSON.stringify({ t: 'auth', token: pa.token }));
   assert.equal(a.player?.name, 'Alden');
   const b = join(1);
   assert.ok(room.running, 'đủ hai người thì trận bắt đầu');
   assert.equal(room.freeSide(), 0, 'đang đấu thì không nhận người thứ ba');
+  assert.deepEqual(room.admit(String(PROTOCOL)), { t: 'full' });
 
   await room.message(b, JSON.stringify({ t: 'move', dx: -1, dy: 0 }));
   await room.message(b, '{"t":"build","c":"x"}');                       // dữ liệu sai kiểu bị bỏ qua

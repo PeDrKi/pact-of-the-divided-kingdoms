@@ -1,7 +1,7 @@
 // Một phòng PvP, không phụ thuộc nền tảng. Lớp chạy (Cloudflare Durable Object hoặc Node) chỉ cung cấp
 // danh sách kết nối, bộ hẹn giờ và database qua `RoomHost`; mọi luật nằm ở shared/core.ts.
 import { applyInput, createState, other, snapshot, step, type Side, type State } from '../shared/core.ts';
-import type { MatchRecord, ServerMsg } from '../shared/protocol.ts';
+import { PROTOCOL, type MatchRecord, type ServerMsg } from '../shared/protocol.ts';
 import type { Player } from './db.ts';
 
 export const TICK_MS = 50;           // 20 nhịp mô phỏng và 20 ảnh chụp mỗi giây
@@ -42,8 +42,14 @@ export class GameRoom {
     return !used.includes(1) ? 1 : !used.includes(2) ? 2 : 0;
   }
 
+  // Nhận kết nối mới (v là số phiên bản trình duyệt gửi trong địa chỉ ?v=): trả về phe, hoặc tin nhắn từ chối.
+  admit(v: string | null): Side | ServerMsg {
+    if (v !== String(PROTOCOL)) return { t: 'version', v: PROTOCOL };
+    return this.freeSide() || { t: 'full' };
+  }
+
   joined(conn: Conn) {
-    conn.send(JSON.stringify({ t: 'hello', side: conn.side } satisfies ServerMsg));
+    conn.send(JSON.stringify({ t: 'hello', side: conn.side, v: PROTOCOL } satisfies ServerMsg));
     this.sendNames();
     const sides = this.host.conns().map(c => c.side);
     if (sides.includes(1) && sides.includes(2)) this.start();

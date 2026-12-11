@@ -70,7 +70,7 @@ const server = http.createServer(async (req, res) => {
 const rooms = new Map<string, { room: GameRoom; conns: Set<Conn> }>();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
 
-function join(code: string, ws: WebSocket) {
+function join(code: string, v: string | null, ws: WebSocket) {
   let entry = rooms.get(code);
   if (!entry) {
     const conns = new Set<Conn>();
@@ -86,10 +86,11 @@ function join(code: string, ws: WebSocket) {
     rooms.set(code, entry);
   }
   const { room, conns } = entry;
-  const side = room.freeSide();
-  if (!side) {
-    ws.send(JSON.stringify({ t: 'full' }));
-    ws.close(4001, 'full');
+  const side = room.admit(v);
+  if (typeof side === 'object') {
+    ws.send(JSON.stringify(side));
+    ws.close(4001, side.t);
+    if (!conns.size) rooms.delete(code);
     return;
   }
   const conn: Conn = { side, player: null, send: d => { if (ws.readyState === ws.OPEN) ws.send(d); } };
@@ -107,7 +108,7 @@ server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const code = (url.searchParams.get('room') ?? '').toUpperCase();
   if (url.pathname !== '/ws' || !ROOM_CODE.test(code)) { socket.destroy(); return; }
-  wss.handleUpgrade(req, socket, head, ws => join(code, ws));
+  wss.handleUpgrade(req, socket, head, ws => join(code, url.searchParams.get('v'), ws));
 });
 
 server.listen(PORT, HOST, () => console.log(`PDK server: http://${HOST}:${PORT} · database ${DB_FILE}`));

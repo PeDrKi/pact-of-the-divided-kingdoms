@@ -121,3 +121,7 @@ Với cả bốn cách, hai Chrome đặt tên, tạo phòng, vào phòng, thấ
 - Khách không đặt tên vẫn chơi được, nhưng không vào bảng xếp hạng.
 
 Trang chơi thử trên claude.ai chỉ còn chế độ một mình.
+
+### Kiểm tra phiên bản · 11/12/2026
+
+Trình duyệt gửi số phiên bản giao thức (`PROTOCOL` trong `web/shared/protocol.ts`, hiện là 1) khi mở kết nối phòng, máy chủ ghi số của mình vào lời chào. Lệch số thì máy chủ từ chối trước khi xếp phe, và sảnh hiện "Có bản mới, hãy tải lại trang". Chạy đúng cả Cloudflare lẫn Node vì phần kiểm nằm ở `GameRoom.admit` trong lõi phòng. **Quy ước:** tăng `PROTOCOL` mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong `core.ts`.

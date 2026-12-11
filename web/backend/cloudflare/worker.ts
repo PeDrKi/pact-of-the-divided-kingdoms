@@ -96,13 +96,13 @@ export class Room {
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Cần kết nối WebSocket', { status: 426 });
-    const code = (new URL(req.url).searchParams.get('room') ?? '').toUpperCase();
+    const url = new URL(req.url), code = (url.searchParams.get('room') ?? '').toUpperCase();
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
-    const room = this.game(code), side = room.freeSide();
-    if (!side) {
+    const room = this.game(code), side = room.admit(url.searchParams.get('v'));
+    if (typeof side === 'object') {
       server.accept();
-      server.send(JSON.stringify({ t: 'full' }));
-      server.close(4001, 'full');
+      server.send(JSON.stringify(side));
+      server.close(4001, side.t);
       return upgradeResponse(client);
     }
     this.ctx.acceptWebSocket(server);

@@ -2,6 +2,8 @@
 // Sửa một bên mà quên bên kia thì `npm run typecheck` báo lỗi.
 import type { Recruit, Side, Snapshot } from './core.ts';
 
+// Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
+export const PROTOCOL = 1;
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
 
@@ -16,8 +18,9 @@ export type ClientMsg =
 
 // Máy chủ gửi xuống
 export type ServerMsg =
-  | { t: 'hello'; side: Side }
+  | { t: 'hello'; side: Side; v: number }
   | { t: 'full' }
+  | { t: 'version'; v: number }
   | { t: 'start' }
   | { t: 'names'; names: [string | null, string | null] }
   | ({ t: 'snap' } & Snapshot);
