@@ -6,7 +6,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
   vi: {
     doc: 'Pact of the Divided Kingdoms · Bản thử PvP',
     hero1: 'Alden · quốc vương Valewatch', hero2: 'Garran · thủ lĩnh Stoneford',
-    hWorkshop: 'Xưởng Cổ', hSides: 'Hai phe', hKeys: 'Điều khiển',
+    hWorkshop: 'Xưởng Cổ', hSides: 'Hai phe', hKeys: 'Điều khiển', infoShow: 'Hiện thông tin', infoHide: 'Ẩn thông tin',
     cellLine: 'Ô ({c}, {r}) · {zone}', foot: 'Máu {hp}/{max} · điểm tiếp đất ({x}, {y})', respawn: 'Đã gục · hồi sinh ở nhà sau {s} giây',
     zone1: 'vùng nhà Valewatch', zone0: 'vùng giao tranh', zone2: 'vùng nhà Stoneford',
     side0: 'Trung lập', side1: 'Valewatch', side2: 'Stoneford',
@@ -65,7 +65,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
   en: {
     doc: 'Pact of the Divided Kingdoms · PvP prototype',
     hero1: 'Alden · King of Valewatch', hero2: 'Garran · Stoneford leader',
-    hWorkshop: 'Ancient Workshop', hSides: 'Both sides', hKeys: 'Controls',
+    hWorkshop: 'Ancient Workshop', hSides: 'Both sides', hKeys: 'Controls', infoShow: 'Show info', infoHide: 'Hide info',
     cellLine: 'Cell ({c}, {r}) · {zone}', foot: 'HP {hp}/{max} · foot point ({x}, {y})', respawn: 'Down · respawns at home in {s}s',
     zone1: 'Valewatch home zone', zone0: 'Battle Zone', zone2: 'Stoneford home zone',
     side0: 'Neutral', side1: 'Valewatch', side2: 'Stoneford',

@@ -83,12 +83,21 @@ function updateHud(s: State) {
 
 const bar = $('bar');
 const barEls = { gold: $('gold'), queue: $('queue'), msg: $('msg'), btn: {} as Record<string, HTMLButtonElement> };
-for (const b of bar.querySelectorAll('button')) barEls.btn[b.dataset.act!] = b;
+for (const b of bar.querySelectorAll<HTMLButtonElement>('button[data-act]')) barEls.btn[b.dataset.act!] = b;
+// Bảng thông tin dưới cùng: ẩn mặc định cho bản đồ rộng hơn, phím I hoặc nút để bật lại; nhớ lựa chọn.
+const toggleInfo = (show = hud.classList.contains('hidden')) => {
+  hud.classList.toggle('hidden', !show);
+  localStorage.setItem('pdk-info', show ? '1' : '0');
+  resize(canvas, stage, view);
+};
+toggleInfo(localStorage.getItem('pdk-info') === '1');
+$('info').addEventListener('click', () => toggleInfo());
 const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
 
 function updateBar(s: State) {
   const side = view.mySide, gold = s.gold[side], b = s.barracks[side], ready = barracksReady(b), msg = s.msg[side];
   const hut = s.huts[side], hutReady = barracksReady(hut);
+  setText($('info').lastElementChild as HTMLElement, t(hud.classList.contains('hidden') ? 'infoShow' : 'infoHide'));
   setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }));
   const btns: [string, string, number, boolean][] = [
     ['hut', 'bHut', CONFIG.hut.cost, !hut], ['miner', 'bMiner', UNIT.miner.cost!, hutReady],
@@ -126,7 +135,7 @@ function act(name: string) {
   else view.placing = kind;
 }
 bar.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
   if (b) act(b.dataset.act!);
 });
 
@@ -375,6 +384,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
   else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
   else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
+  else if (e.code === 'KeyI') toggleInfo();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
