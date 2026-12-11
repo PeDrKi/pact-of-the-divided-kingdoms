@@ -180,3 +180,13 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 - Tự kiểm tra (`botTest`): bot xây, tuyển, chiếm cổng và thắng người chơi đứng yên sau khoảng 4,5 phút ở mức Vừa.
 - Bot chỉ chạy trong trình duyệt, máy chủ PvP không đổi, nên không cần deploy lại Cloudflare.
 - Còn chờ người thật chơi thử để cân độ khó.
+
+### Lính mở đất, Lán thợ, vua tự đào vàng · 12/12/2026
+
+**Người tạo game chốt 11/12/2026:**
+
+- **Chiếm ô:** chỉ quốc vương và **Lính mở đất** (phím B: 50 vàng, tuyển 4 giây, máu 6, tốc độ 4, không đánh) chiếm được ô. Lính khiên và cung thủ chỉ đánh. Quân đánh đứng trên ô vẫn tính là có mặt, nên vẫn chặn địch chiếm ô và vẫn giữ cổng xưởng.
+- **Mở trận:** 0 vàng, không có thợ mỏ, không có vàng tự có. Vua đứng yên sát mỏ nhà mình thì đào được 3 vàng/giây. Đang đi hoặc đang đánh thì vua không đào.
+- **Lán thợ** (phím T): 30 vàng, xây 4 giây, chiếm 2×2 ô, máu 50, mỗi phe một cái, chỉ tuyển thợ mỏ. **Thợ mỏ** giá 25 vàng, tuyển 3 giây, vẫn đào 1 vàng/giây. Nhà lính không tuyển thợ mỏ nữa.
+- Như vậy thợ mỏ đầu tiên ra vào khoảng giây thứ 30. Bot cũng mở trận theo cách này: vua đào tới khi có nhà lính, giữ 2 lính mở đất ở nhóm 2 để chiếm ô, quân đánh ở nhóm 1.
+- Giao thức PvP lên **5**, vì có thêm loại quân và ảnh chụp có thêm Lán thợ. Phải deploy Cloudflare trước rồi mới gộp vào `main`.
