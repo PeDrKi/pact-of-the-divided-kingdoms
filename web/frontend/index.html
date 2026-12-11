@@ -38,13 +38,15 @@
   #msg.bad { color: #b3141c; }
   #warn { display: none; padding: 4px 12px; background: #b3141c; color: #fff; font-weight: 600; }
   .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(233,236,240,.88); z-index: 5; overflow: auto; }
-  .overlay.hidden { display: none; }
+  .overlay.hidden, .card .hidden { display: none; }
   .card { width: min(460px, calc(100vw - 32px)); margin: auto; padding: 22px 24px; background: #fff; border: 1px solid #c6ccd5; border-radius: 10px; box-shadow: 0 8px 30px rgba(20,30,50,.12); display: grid; gap: 10px; }
   .card h1 { margin: 0; font-size: 22px; line-height: 1.15; }
   .card h2 { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #5b6573; }
   .card p { margin: 0; color: #3d4652; }
   .card .big { font: 700 30px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: #1658eb; }
   .card .row { display: flex; gap: 8px; }
+  .card .row.bot { align-items: center; }
+  .card .row.bot button { flex: 1; }
   .card input { flex: 1; min-width: 0; font: 600 16px/1 system-ui, "Segoe UI", sans-serif; padding: 8px 10px; border: 1px solid #9aa4b2; border-radius: 6px; }
   .card #code { font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; letter-spacing: .1em; }
   .card button { padding: 10px 12px; font-size: 14px; }
@@ -60,8 +62,10 @@
 <div id="stage"><canvas id="map" aria-label="Bản đồ"></canvas></div>
 <div id="bar">
   <span id="gold"></span>
-  <button type="button" data-act="barracks"><kbd>F</kbd> <span></span></button>
+  <button type="button" data-act="hut"><kbd>T</kbd> <span></span></button>
   <button type="button" data-act="miner"><kbd>G</kbd> <span></span></button>
+  <button type="button" data-act="barracks"><kbd>F</kbd> <span></span></button>
+  <button type="button" data-act="pioneer"><kbd>B</kbd> <span></span></button>
   <button type="button" data-act="soldier"><kbd>H</kbd> <span></span></button>
   <button type="button" data-act="archer"><kbd>V</kbd> <span></span></button>
   <span id="queue"></span>
@@ -77,6 +81,7 @@
     <p class="small" id="lMe"></p>
     <button type="button" id="bCreate" class="main"></button>
     <div class="row"><input id="code" maxlength="8" autocomplete="off" spellcheck="false"><button type="button" id="bJoin"></button></div>
+    <div class="row bot"><span id="lBot"></span><button type="button" data-level="easy"></button><button type="button" data-level="normal"></button><button type="button" data-level="hard"></button></div>
     <button type="button" id="bSolo"></button>
     <p id="lMsg" role="status"></p>
     <h2 id="lBoardTitle"></h2>
@@ -89,6 +94,7 @@
     <h1 id="rTitle"></h1>
     <p id="rSub"></p>
     <button type="button" id="bBack" class="main"></button>
+    <button type="button" id="bLobby"></button>
   </div>
 </div>
 <script type="module" src="./src/main.ts"></script>

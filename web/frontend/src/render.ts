@@ -1,11 +1,11 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
   C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, workshopState,
-  type Side, type State, type Unit,
+  type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
 
-export interface View { cell: number; dpr: number; hover: number; placing: boolean; mySide: Side; sel: number }
+export interface View { cell: number; dpr: number; hover: number; placing: '' | Works; mySide: Side; sel: number }
 
 const COL = {
   side: ['#9a9da2', '#1658eb', '#e62932'],
@@ -87,13 +87,16 @@ function drawUnit(u: Unit) {
     ctx.moveTo(x - w / 2, top); ctx.lineTo(x - w / 2, top - k * 0.5); ctx.lineTo(x - w / 4, top - k * 0.25);
     ctx.lineTo(x, top - k * 0.55); ctx.lineTo(x + w / 4, top - k * 0.25); ctx.lineTo(x + w / 2, top - k * 0.5);
     ctx.lineTo(x + w / 2, top); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (u.mining && (performance.now() / 300 | 0) % 2) {       // đang đào: gõ cuốc
+      ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.35); ctx.lineTo(x + w * 1.1, top + h * 0.7); ctx.stroke();
+    }
     ctx.fillStyle = '#fff';                                   // điểm tiếp đất
     ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, k * 0.11), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     hpBar(x, top - k * 0.85, k * 1.1, u.hp, st.hp);
     return;
   }
-  const miner = u.kind === 'miner', archer = u.kind === 'archer';
-  const w = k * (miner || archer ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
+  const miner = u.kind === 'miner', archer = u.kind === 'archer', pioneer = u.kind === 'pioneer';
+  const w = k * (miner || archer || pioneer ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = COL.dark[u.side];
   ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
   if (archer) {                                               // cung cong về phía đang nhìn
@@ -103,10 +106,13 @@ function drawUnit(u: Unit) {
   } else if (miner) {                                                // mũ vàng, gõ cuốc khi đang đào
     ctx.fillStyle = COL.mine; ctx.fillRect(x - w / 2, top - k * 0.22, w, k * 0.24); ctx.strokeRect(x - w / 2, top - k * 0.22, w, k * 0.24);
     if (u.mining && (performance.now() / 300 | 0) % 2) { ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.3); ctx.lineTo(x + w, top + h * 0.7); ctx.stroke(); }
+  } else if (pioneer) {                                       // cờ cắm đất
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - k * 0.6); ctx.stroke();
+    ctx.fillStyle = COL.mine; ctx.fillRect(x, top - k * 0.6, k * 0.35, k * 0.22); ctx.strokeRect(x, top - k * 0.6, k * 0.35, k * 0.22);
   } else {                                                    // khiên sáng phía trước
     ctx.fillStyle = '#eef2f8'; ctx.fillRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45); ctx.strokeRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45);
   }
-  hpBar(x, top - k * (miner ? 0.45 : 0.3), k * 0.9, u.hp, st.hp);
+  hpBar(x, top - k * (miner ? 0.45 : pioneer ? 0.8 : 0.3), k * 0.9, u.hp, st.hp);
 }
 
 function outlineCell(i: number, color: string, width: number) {
@@ -135,13 +141,12 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     ctx.fillStyle = st.kind === 'house' ? COL.side[st.side] : COL[st.kind];
     ctx.fillRect(st.x * k, st.y * k, st.w * k, st.h * k);
   }
-  for (const side of [1, 2] as const) {                      // nhà lính: mờ khi đang xây
-    const b = s.barracks[side];
+  for (const side of [1, 2] as const) for (const b of [s.barracks[side], s.huts[side]]) {   // nhà lính, lán thợ: mờ khi đang xây
     if (!b) continue;
     ctx.globalAlpha = barracksReady(b) ? 1 : 0.45;
     ctx.fillStyle = COL.barracks[side]; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = COL.dark[side]; ctx.fillRect((b.x + 1.2) * k, (b.y + b.h - 0.35) * k, 0.6 * k, 0.35 * k);
+    ctx.fillStyle = COL.dark[side]; ctx.fillRect((b.x + 1.2) * k, (b.y + b.h - 0.35) * k, 0.6 * k, 0.35 * k);   // cửa
   }
 
   ctx.beginPath();
@@ -174,13 +179,13 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   }
   for (const b of s.buildings) {
     const x = b.x * k, y = b.y * k, w = b.w * k, h = b.h * k;
-    if (b.kind === 'barracks') {
+    if (b.kind !== 'house') {
       ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      label(t('barracks'), x + w / 2, y + h * 0.4, w * 0.9, '#fff');
-      const bk = s.barracks[b.side];
+      label(t(b.kind), x + w / 2, y + h * 0.4, w * 0.9, '#fff');
+      const bk = (b.kind === 'hut' ? s.huts : s.barracks)[b.side];
       if (bk && !barracksReady(bk)) {
         ctx.fillStyle = '#20252c'; ctx.fillRect(x + 2, y + h - k * 0.3, w - 4, k * 0.22);
-        ctx.fillStyle = COL.gold; ctx.fillRect(x + 2, y + h - k * 0.3, (w - 4) * bk.t / CONFIG.barracks.build, k * 0.22);
+        ctx.fillStyle = COL.gold; ctx.fillRect(x + 2, y + h - k * 0.3, (w - 4) * bk.t / CONFIG[bk.kind].build, k * 0.22);
       }
     }
     hpBar(x + w / 2, y - k * 0.45, w, b.hp, b.max);
@@ -207,8 +212,8 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   for (const g of GATES) outlineCell(g, '#20252c', Math.max(2, k * 0.12));
 
   if (v.placing && v.hover >= 0) {                           // khung đặt nhà lính: xanh hợp lệ, đỏ không
-    const c = colOf(v.hover) - 1, r = rowOf(v.hover) - 1, { w, h } = CONFIG.barracks;
-    ctx.fillStyle = canPlaceBarracks(s, v.mySide, c, r) ? 'rgba(43,178,76,.45)' : 'rgba(230,41,50,.45)';
+    const c = colOf(v.hover) - 1, r = rowOf(v.hover) - 1, { w, h } = CONFIG[v.placing];
+    ctx.fillStyle = canPlaceBarracks(s, v.mySide, c, r, v.placing) ? 'rgba(43,178,76,.45)' : 'rgba(230,41,50,.45)';
     ctx.fillRect(c * k, r * k, w * k, h * k);
     ctx.strokeStyle = '#20252c'; ctx.lineWidth = Math.max(1, dpr);
     ctx.strokeRect((c + 1) * k + 0.5, (r + h) * k + 0.5, k - 1, k - 1);

@@ -169,3 +169,24 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 ### Bản thử trên Cloudflare · 11/12/2026
 
 Đã triển khai lên tài khoản Cloudflare coddblock8@gmail.com: **https://pdk.epuvn.workers.dev** (trang game, API, phòng PvP, database D1 `pdk-db`). Mã database đã ghi vào `web/wrangler.jsonc`. Đã thử trên bản thật: trang và API chạy, tạo được người chơi, hai người vào cùng phòng, rớt mạng rồi vào lại được. Triển khai lại bằng `npm run deploy:cf` trong `web/`. Vercel (chỉ làm tên miền cho trang) chưa làm.
+
+### Chơi một mình đấu bot · 12/12/2026
+
+**Người tạo game chốt 11/12/2026:** chơi một mình là đấu bot, không có boss. Nhà chính hết máu là thua. Xưởng Cổ giữ như GDD (chỉ thêm Tri thức), chờ tới lúc làm lên đời.
+
+- Sảnh có ba nút **Dễ / Vừa / Khó**. Bot nhận 0,7 / 1 / 1,3 lần vàng so với người chơi, các đợt đánh cách nhau 120 / 90 / 70 giây. Số nằm ở `LEVELS` trong `web/shared/bot.ts`.
+- Bot điều khiển phe Stoneford chỉ qua `applyInput`, đúng luật và giá như người chơi. Quốc vương chiếm hàng cổng tới Xưởng Cổ, rồi cắt tuyến của người chơi, không có tuyến để cắt thì lấn dần sang phía nhà địch. Kinh tế: xây nhà lính khi đủ vàng, tuyển đủ 3 thợ mỏ, rồi hai lính khiên một cung thủ. Tới giờ và đủ quân (đợt thứ n cần ít nhất n + 1 quân) thì cả đội Tiến tới nhà người chơi. Trong lúc đợt đang đi, bot để dành vàng cho đợt sau. Nhà bị đánh khi không có đợt nào đang đi thì Đồn trú.
+- Nút **Thử luật** giữ chế độ một mình cũ: không có bot, có phím thử Shift+C/X/B. Khi đấu bot, phím thử bị tắt, chỉ còn Shift+R chơi lại. Màn kết thúc có nút Chơi lại và Về sảnh.
+- Tự kiểm tra (`botTest`): bot xây, tuyển, chiếm cổng và thắng người chơi đứng yên sau khoảng 4,5 phút ở mức Vừa.
+- Bot chỉ chạy trong trình duyệt, máy chủ PvP không đổi, nên không cần deploy lại Cloudflare.
+- Còn chờ người thật chơi thử để cân độ khó.
+
+### Lính mở đất, Lán thợ, vua tự đào vàng · 12/12/2026
+
+**Người tạo game chốt 11/12/2026:**
+
+- **Chiếm ô:** chỉ quốc vương và **Lính mở đất** (phím B: 50 vàng, tuyển 4 giây, máu 6, tốc độ 4, không đánh) chiếm được ô. Lính khiên và cung thủ chỉ đánh. Quân đánh đứng trên ô vẫn tính là có mặt, nên vẫn chặn địch chiếm ô và vẫn giữ cổng xưởng.
+- **Mở trận:** 0 vàng, không có thợ mỏ, không có vàng tự có. Vua đứng yên sát mỏ nhà mình thì đào được 3 vàng/giây. Đang đi hoặc đang đánh thì vua không đào.
+- **Lán thợ** (phím T): 30 vàng, xây 4 giây, chiếm 2×2 ô, máu 50, mỗi phe một cái, chỉ tuyển thợ mỏ. **Thợ mỏ** giá 25 vàng, tuyển 3 giây, vẫn đào 1 vàng/giây. Nhà lính không tuyển thợ mỏ nữa.
+- Như vậy thợ mỏ đầu tiên ra vào khoảng giây thứ 30. Bot cũng mở trận theo cách này: vua đào tới khi có nhà lính, giữ 2 lính mở đất ở nhóm 2 để chiếm ô, quân đánh ở nhóm 1.
+- Giao thức PvP lên **5**, vì có thêm loại quân và ảnh chụp có thêm Lán thợ. Phải deploy Cloudflare trước rồi mới gộp vào `main`.
