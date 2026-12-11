@@ -1,6 +1,6 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, controlled, dist, idx, rowOf, workshopState,
+  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, workshopState,
   type Side, type State, type Unit,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
@@ -92,26 +92,21 @@ function drawUnit(u: Unit) {
     hpBar(x, top - k * 0.85, k * 1.1, u.hp, st.hp);
     return;
   }
-  const miner = u.kind === 'miner', archer = u.kind === 'archer', cap = u.kind === 'captain';
-  const w = k * (miner ? 0.55 : archer ? 0.55 : 0.75), h = k * (miner ? 0.9 : cap ? 1.5 : 1.25), top = y - h;
+  const miner = u.kind === 'miner', archer = u.kind === 'archer';
+  const w = k * (miner || archer ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = COL.dark[u.side];
   ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
   if (archer) {                                               // cung cong về phía đang nhìn
     const sx = fx || (u.side === 1 ? 1 : -1);
     const a0 = sx > 0 ? 0 : Math.PI;
     ctx.beginPath(); ctx.arc(x - sx * w * 0.3, top + h * 0.5, w * 0.95, a0 - 0.9, a0 + 0.9); ctx.stroke();
-  } else if (cap) {                                           // cờ hiệu có số nhóm
-    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - k * 0.9); ctx.stroke();
-    ctx.fillStyle = '#fff'; ctx.fillRect(x, top - k * 0.9, k * 0.55, k * 0.45); ctx.strokeRect(x, top - k * 0.9, k * 0.55, k * 0.45);
-    label(String(u.group), x + k * 0.28, top - k * 0.67, k * 0.5, COL.dark[u.side]);
-    ctx.fillStyle = '#eef2f8'; ctx.fillRect(x - w * 0.35, top + h * 0.35, w * 0.7, h * 0.4); ctx.strokeRect(x - w * 0.35, top + h * 0.35, w * 0.7, h * 0.4);
   } else if (miner) {                                                // mũ vàng, gõ cuốc khi đang đào
     ctx.fillStyle = COL.mine; ctx.fillRect(x - w / 2, top - k * 0.22, w, k * 0.24); ctx.strokeRect(x - w / 2, top - k * 0.22, w, k * 0.24);
     if (u.mining && (performance.now() / 300 | 0) % 2) { ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.3); ctx.lineTo(x + w, top + h * 0.7); ctx.stroke(); }
   } else {                                                    // khiên sáng phía trước
     ctx.fillStyle = '#eef2f8'; ctx.fillRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45); ctx.strokeRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45);
   }
-  hpBar(x, top - k * (miner ? 0.45 : cap ? 1.15 : 0.3), k * 0.9, u.hp, st.hp);
+  hpBar(x, top - k * (miner ? 0.45 : 0.3), k * 0.9, u.hp, st.hp);
 }
 
 function outlineCell(i: number, color: string, width: number) {
@@ -218,7 +213,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     ctx.strokeStyle = '#20252c'; ctx.lineWidth = Math.max(1, dpr);
     ctx.strokeRect((c + 1) * k + 0.5, (r + h) * k + 0.5, k - 1, k - 1);
   } else if (v.hover >= 0) outlineCell(v.hover, 'rgba(32,37,44,.7)', Math.max(1, dpr));
-  const me = controlled(s, v.mySide);
+  const me = s.heroes[v.mySide];
   if (me.hp > 0) {
     const foot = cellOf(me.x, me.y);
     outlineCell(foot, '#20252c', Math.max(3, k * 0.16));

@@ -1,7 +1,7 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
-  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, captainOf, cellOf, colOf,
-  controlled, createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
+  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
+  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
@@ -29,7 +29,7 @@ function send(cmd: ClientMsg) {
 
 // ===== Thanh dưới =====
 function cellStatus(s: State, i: number) {
-  const side = view.mySide, me = controlled(s, side), owner = s.owner[i];
+  const side = view.mySide, me = s.heroes[side], owner = s.owner[i];
   if (s.contested.has(i)) return t('stContested');
   if (homeSide(colOf(i))) return t('stHome', { side: t('side' + owner) });
   if (owner === side) return t(s.linked[side][i] ? 'stLinked' : 'stCut', { side: t('side' + side) });
@@ -42,24 +42,21 @@ function cellStatus(s: State, i: number) {
 
 let hudHtml = '';
 function updateHud(s: State) {
-  const side = view.mySide, me = controlled(s, side), i = cellOf(me.x, me.y), ws = workshopState(s);
+  const side = view.mySide, me = s.heroes[side], i = cellOf(me.x, me.y), ws = workshopState(s);
   const box = (h: string, lines: string[]) => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
   const route = !ws.owner ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[ws.owner]!.length }) : t('routeCut');
   const wsLine = `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
   const heroLines = me.hp > 0
     ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
-       t('foot', { hp: me.hp, max: UNIT[me.kind].hp, x: num(me.x, 2), y: num(me.y, 2) })]
+       t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
     : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
-  const who = (sd: Side) => esc(names[sd - 1] ?? t('guest'));
+  const who = (sd: Side) => esc(names[sd - 1] ?? t('player', { n: sd }));   // chưa đặt tên: Player + thứ tự vào phòng
   const groups = ([1, 2] as const).map(g => {
-    const cap = captainOf(s, side, g), n = s.units.filter(u => u.side === side && u.group === g && u.kind !== 'captain').length;
-    return t('groupLine', {
-      g, sel: view.sel & g ? t('selected') : '', n, cmd: t('cmd' + s.orders[side][g].c),
-      cap: cap.hp > 0 ? t('capOk', { hp: cap.hp }) : t('capDown', { s: Math.ceil(cap.respawn) }),
-    });
+    const n = s.units.filter(u => u.side === side && u.group === g).length;
+    return t('groupLine', { g, sel: view.sel & g ? t('selected') : '', n, cmd: t('cmd' + s.orders[side][g].c) });
   });
   const html =
-    box(me.kind === 'captain' ? t('captainTitle', { g: me.group }) : t('hero' + side), heroLines) +
+    box(t('hero' + side), heroLines) +
     box(t('hGroups'), [...groups, t('groupKeys')]) +
     box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
     box(t('hSides'), [
@@ -330,7 +327,6 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
   if (play === 'lobby' || ended) return;
-  if (e.code === 'Space') e.preventDefault();          // không cuộn trang
   keys.add(e.code);
   pushMove();
   if (e.repeat) return;
@@ -354,7 +350,6 @@ addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
   else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
-  else if (e.code === 'Space') send({ t: 'switch' });
   else if (e.code === 'Escape') view.placing = false;
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });

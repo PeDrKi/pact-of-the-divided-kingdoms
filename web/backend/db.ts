@@ -15,7 +15,7 @@ const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256',
 const TOKEN = /^[0-9a-f]{48}$/;
 
 // Giới hạn tạo người chơi trên mỗi địa chỉ mạng.
-export const SIGNUP_LIMIT = { count: 5, windowMs: 24 * 3600_000 };
+export const SIGNUP_LIMIT = { count: 4, windowMs: 24 * 3600_000 };
 
 // Khóa đếm của một địa chỉ: IPv4 giữ nguyên, IPv6 lấy dải /64 vì mỗi nhà thường được cấp cả dải.
 export function ipKey(ip: string) {

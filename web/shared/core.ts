@@ -3,7 +3,7 @@
 
 // ===== Kiểu dữ liệu =====
 export type Side = 1 | 2;
-export type Kind = 'hero' | 'miner' | 'soldier' | 'archer' | 'captain';
+export type Kind = 'hero' | 'miner' | 'soldier' | 'archer';
 export type Recruit = 'miner' | 'soldier' | 'archer';
 export type Group = 1 | 2;
 export type Cmd = 'hold' | 'advance' | 'garrison';   // Giữ tuyến, Tiến, Đồn trú
@@ -21,7 +21,7 @@ export interface Unit extends Point {
   path: number[] | null; hold: number | null; atk: Attack | null;
 }
 export interface Msg { key: string; vars: Record<string, string | number>; t: number }
-export interface Occ { n: [number, number, number]; still: [number, number, number]; aura: [number, number, number] }
+export interface Occ { n: [number, number, number]; still: [number, number, number] }
 export interface PerSide<T> { 1: T; 2: T }
 export interface State {
   owner: Uint8Array; blocked: Uint8Array;
@@ -30,7 +30,7 @@ export interface State {
   contested: Set<number>; occ: Map<number, Occ>;
   units: Unit[]; heroes: PerSide<Unit>; buildings: Building[]; barracks: PerSide<Barracks | null>;
   moves: PerSide<Move>; knowledge: PerSide<number>; gold: PerSide<number>; msg: PerSide<Msg | null>;
-  ctrl: PerSide<number>; orders: PerSide<{ 1: Order; 2: Order }>; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
+  orders: PerSide<{ 1: Order; 2: Order }>; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
   nextId: number; ownerVer: number; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
 }
 
@@ -48,7 +48,6 @@ export const CONFIG = {
   queueMax: 5,
   backMult: 1.5,       // đánh vào sau lưng: x1,5, làm tròn lên
   shieldFront: 0.5,    // lính khiên chặn một nửa sát thương tầm xa từ phía trước, ít nhất vẫn mất 1
-  captain: { aura: 3, captureBoost: 1.25 },             // quân cùng nhóm trong 3 ô chiếm nhanh hơn 25%
   garrison: { range: 6, attack: 2, cooldown: 1.5 },     // nhà tự bắn khi có nhóm đồn trú
 };
 
@@ -65,10 +64,8 @@ export const UNIT: Record<Kind, UnitStats> = {
              attack: 1, windup: 0.35, cooldown: 1, range: 0.9, aggro: 4, leash: 6 },
   archer:  { cost: 75, train: 6, hp: 6, speed: 3.5, captures: true, ranged: true,
              attack: 2, windup: 0.5, cooldown: 1.5, range: 5, aggro: 6, leash: 6 },
-  captain: { hp: 20, speed: 3.5, captures: true, respawn: 20,
-             attack: 2, windup: 0.35, cooldown: 1, range: 0.9, aggro: 4, leash: 6 },
 };
-export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'captain'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
+export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
 export const FACE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const faceOf = (dx: number, dy: number) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : (dy >= 0 ? 1 : 3));
 
@@ -122,7 +119,7 @@ export function createState(): State {
     units: [], heroes: {} as PerSide<Unit>, buildings: [], barracks: { 1: null, 2: null },
     moves: { 1: { dx: 0, dy: 0 }, 2: { dx: 0, dy: 0 } },
     knowledge: { 1: 0, 2: 0 }, gold: { 1: CONFIG.startGold, 2: CONFIG.startGold }, msg: { 1: null, 2: null },
-    ctrl: { 1: 0, 2: 0 }, houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false },
+    houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false },
     orders: { 1: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } }, 2: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } } },
     nextId: 1, ownerVer: 0, time: 0, winner: 0, forfeit: false, dirty: true,
   };
@@ -133,12 +130,7 @@ export function createState(): State {
     if (st.kind === 'house')
       s.buildings.push({ kind: 'house', side: st.side, x: st.x, y: st.y, w: st.w, h: st.h, hp: CONFIG.houseHp, max: CONFIG.houseHp });
   }
-  for (const side of SIDES) { s.heroes[side] = addUnit(s, 'hero', side, MAP.spawn[side].x, MAP.spawn[side].y); s.ctrl[side] = s.heroes[side].id; }
-  for (const side of SIDES)                          // GDD v0.4: mỗi nhóm có một đội trưởng
-    for (const g of [1, 2] as Group[]) {
-      const sp = captainSpawn(side, g), u = addUnit(s, 'captain', side, sp.x, sp.y, g);
-      u.hold = cellOf(sp.x, sp.y);
-    }
+  for (const side of SIDES) s.heroes[side] = addUnit(s, 'hero', side, MAP.spawn[side].x, MAP.spawn[side].y);
   for (const side of SIDES) {                        // GDD: mỗi phe bắt đầu với một thợ mỏ
     const m = mineOf(side);
     addUnit(s, 'miner', side, side === 1 ? m.x + m.w + 0.5 : m.x - 0.5, m.y + 0.5);
@@ -148,9 +140,6 @@ export function createState(): State {
 }
 
 export const houseOf = (s: State, side: Side) => s.buildings.find(b => b.kind === 'house' && b.side === side)!;
-const captainSpawn = (side: Side, g: Group): Point => ({ x: MAP.spawn[side].x, y: MAP.spawn[side].y + 3 + (g - 1) * 2 });
-export const captainOf = (s: State, side: Side, g: Group) => s.units.find(u => u.kind === 'captain' && u.side === side && u.group === g)!;
-export const controlled = (s: State, side: Side) => s.units.find(u => u.id === s.ctrl[side]) ?? s.heroes[side];
 export const garrisonOn = (s: State, side: Side) => s.orders[side][1].c === 'garrison' || s.orders[side][2].c === 'garrison';
 // Ô tập hợp trước nhà: thợ mỏ đứng sát nhà, quân đứng thêm 2 ô về phía địch.
 const homeCell = (side: Side, ahead: number) => {
@@ -205,11 +194,9 @@ export function occupancy(s: State) {
     if (u.hp <= 0 || !UNIT[u.kind].captures) continue;   // thợ mỏ và quốc vương đã gục không tính
     const i = cellOf(u.x, u.y);
     let o = s.occ.get(i);
-    if (!o) s.occ.set(i, o = { n: [0, 0, 0], still: [0, 0, 0], aura: [0, 0, 0] });
+    if (!o) s.occ.set(i, o = { n: [0, 0, 0], still: [0, 0, 0] });
     o.n[u.side]++;
-    if (u.moving || advancing(s, u)) continue;
-    o.still[u.side]++;
-    if (u.group && inAura(s, u)) o.aura[u.side]++;
+    if (!u.moving && !advancing(s, u)) o.still[u.side]++;
   }
   for (const [i, o] of s.occ) if (o.n[1] && o.n[2]) s.contested.add(i);
 }
@@ -217,10 +204,6 @@ export function occupancy(s: State) {
 // Lệnh Tiến: đi qua, không dừng chiếm ô dọc đường; tới ô đích mới chiếm.
 const advancing = (s: State, u: Unit) =>
   !!u.group && s.orders[u.side][u.group].c === 'advance' && u.hold != null && cellOf(u.x, u.y) !== u.hold;
-function inAura(s: State, u: Unit) {
-  const cap = captainOf(s, u.side, u.group as Group);
-  return !!cap && cap.hp > 0 && dist(cap, u) <= CONFIG.captain.aura;
-}
 
 export type WorkshopReason = 'wsNeutral' | 'wsCut' | 'wsEnemy' | 'wsNoGarrison' | 'wsActive';
 // Xưởng thuộc phe giữ cả hai ô cổng. Thưởng khi có quân ở cổng, không có địch và cổng còn nối về nhà.
@@ -368,9 +351,7 @@ function hit(s: State, tg: Unit | Building, dmg: number, from: Point, ranged: bo
   tg.hp -= dmg;
   if (tg.hp > 0) return;
   if (!isBuilding(tg)) {
-    if (!UNIT[tg.kind].respawn) return;                       // lính thường: bị xóa cuối nhịp
-    Object.assign(tg, { hp: 0, respawn: UNIT[tg.kind].respawn!, atk: null, path: null });
-    if (s.ctrl[tg.side] === tg.id) s.ctrl[tg.side] = s.heroes[tg.side].id;   // đội trưởng đang cầm gục: về quốc vương
+    if (tg.kind === 'hero') Object.assign(tg, { hp: 0, respawn: UNIT.hero.respawn!, atk: null });   // lính thường: bị xóa cuối nhịp
   } else if (tg.kind === 'house') s.winner = other(tg.side);
   else if (tg.kind === 'barracks') destroyBarracks(s, tg as Barracks);
 }
@@ -392,18 +373,17 @@ function startAttack(u: Unit, tg: Unit | Building, st: UnitStats) {
   u.atk = { t: 0, target: tg }; u.cd = st.cooldown!; u.face = faceOf(p.x - u.x, p.y - u.y);
 }
 
-// Quốc vương và đội trưởng gục thì chờ hồi sinh ở nhà.
-function respawnTick(s: State, u: Unit, dt: number) {
-  u.moving = false; u.atk = null;
-  if ((u.respawn -= dt) > 0) return;
-  const sp = u.kind === 'captain' ? captainSpawn(u.side, u.group as Group) : MAP.spawn[u.side];
-  Object.assign(u, { x: sp.x, y: sp.y, hp: UNIT[u.kind].hp, cd: 0, respawn: 0, face: u.side === 1 ? 0 : 2, path: null, returning: false });
-  if (u.kind !== 'hero') u.hold = cellOf(sp.x, sp.y);
-}
-
-// Nhân vật người chơi đang cầm: đi theo WASD, tự đánh địch sát bên. Quốc vương không cầm thì đứng yên và vẫn tự đánh.
-function manual(s: State, h: Unit, mv: Move, dt: number) {
-  const st = UNIT[h.kind];
+// Quốc vương: đi theo WASD, tự đánh địch sát bên; gục thì chờ hồi sinh ở nhà.
+function moveHero(s: State, h: Unit, mv: Move, dt: number) {
+  const st = UNIT.hero;
+  if (h.hp <= 0) {
+    h.moving = false; h.atk = null;
+    if ((h.respawn -= dt) <= 0) {
+      const sp = MAP.spawn[h.side];
+      Object.assign(h, { x: sp.x, y: sp.y, hp: st.hp, cd: 0, respawn: 0, face: h.side === 1 ? 0 : 2 });
+    }
+    return;
+  }
   const x0 = h.x, y0 = h.y, len = Math.hypot(mv.dx, mv.dy);
   if (len) {
     const d = st.speed * dt / len;
@@ -531,16 +511,16 @@ function produce(s: State, dt: number) {
 }
 
 // ===== Nhóm quân và lệnh =====
-// Giữ tuyến tự xếp đội hình: khiên (và đội trưởng) ở ô đích, cung lùi 2 ô về phía nhà mình.
+// Giữ tuyến tự xếp đội hình: khiên ở ô đích, cung lùi 2 ô về phía nhà mình.
 function formation(s: State, side: Side, units: Unit[], target: number) {
   orderMove(s, side, units.filter(u => !UNIT[u.kind].ranged), target);
   const back = clamp(colOf(target) - (side === 1 ? 2 : -2), 0, C - 1);
   orderMove(s, side, units.filter(u => UNIT[u.kind].ranged), idx(back, rowOf(target)));
 }
 
-// g: 1 nhóm 1, 2 nhóm 2, 3 cả hai. Nhân vật người chơi đang cầm không nhận lệnh.
+// g: 1 nhóm 1, 2 nhóm 2, 3 cả hai.
 function command(s: State, side: Side, c: Cmd, g: number, cell: number) {
-  const units = s.units.filter(u => u.side === side && u.group && (g & u.group) && u.hp > 0 && u.id !== s.ctrl[side]);
+  const units = s.units.filter(u => u.side === side && u.group && (g & u.group) && u.hp > 0);
   if (c === 'hold' && cell < 0 && units.length) {                // giữ tại chỗ: quanh tâm nhóm
     cell = cellOf(units.reduce((t, u) => t + u.x, 0) / units.length, units.reduce((t, u) => t + u.y, 0) / units.length);
   }
@@ -565,22 +545,6 @@ function updateMiners(s: State, side: Side) {
   else for (const m of miners) { m.hold = freeMineSpot(s, side, m); m.path = null; }
 }
 
-// Space: quốc vương → đội trưởng 1 → đội trưởng 2, bỏ qua người đang gục. Đội trưởng vừa rời tay giữ tuyến tại chỗ.
-function switchControl(s: State, side: Side) {
-  const list = [s.heroes[side], captainOf(s, side, 1), captainOf(s, side, 2)];
-  const at = Math.max(0, list.findIndex(u => u.id === s.ctrl[side]));
-  for (let k = 1; k < list.length; k++) {
-    const next = list[(at + k) % list.length];
-    if (next.hp <= 0) continue;
-    const old = list[at];
-    if (old.kind === 'captain') { old.hold = cellOf(old.x, old.y); old.path = null; }
-    next.path = null;
-    s.ctrl[side] = next.id;
-    return true;
-  }
-  return false;
-}
-
 // Nhà tự bắn địch gần nhất khi có nhóm đồn trú.
 function houseFire(s: State, side: Side, dt: number) {
   const { range, attack, cooldown } = CONFIG.garrison, house = houseOf(s, side);
@@ -596,14 +560,10 @@ function houseFire(s: State, side: Side, dt: number) {
 export function step(s: State, dt: number) {
   if (s.winner) return;
   s.time += dt;
-  for (const u of s.units) {
-    if (u.hp <= 0) { if (UNIT[u.kind].respawn) respawnTick(s, u, dt); }
-    else if (u.id === s.ctrl[u.side]) manual(s, u, s.moves[u.side], dt);
-    else if (u.kind === 'hero') manual(s, u, { dx: 0, dy: 0 }, dt);
-    else updateUnit(s, u, dt);
-  }
+  for (const side of SIDES) moveHero(s, s.heroes[side], s.moves[side], dt);
+  for (const u of s.units) if (u.kind !== 'hero' && u.hp > 0) updateUnit(s, u, dt);
   for (const side of SIDES) houseFire(s, side, dt);
-  s.units = s.units.filter(u => u.hp > 0 || UNIT[u.kind].respawn);
+  s.units = s.units.filter(u => u.kind === 'hero' || u.hp > 0);
   produce(s, dt);
 
   occupancy(s);
@@ -613,7 +573,7 @@ export function step(s: State, dt: number) {
     if (!canCapture(s, side, i)) continue;
     let p = s.progress.get(i);
     if (!p || p.side !== side) s.progress.set(i, p = { side, t: 0 });
-    if (o.still[side]) p.t += dt * (o.aura[side] ? CONFIG.captain.captureBoost : 1);
+    if (o.still[side]) p.t += dt;
     if (p.t >= CONFIG.captureSeconds) { s.owner[i] = side; s.ownerVer++; s.progress.delete(i); s.dirty = true; }
   }
   for (const [i, p] of s.progress) {                          // quân rời ô: tiến độ về 0
@@ -643,8 +603,7 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
     if (m.c === 'advance' && cellOk(m.cell)) command(s, side, 'advance', m.g, m.cell);
     else if (m.c === 'hold') command(s, side, 'hold', m.g, cellOk(m.cell) ? m.cell : -1);
     else if (m.c === 'garrison') command(s, side, 'garrison', m.g, -1);
-  } else if (m.t === 'switch') switchControl(s, side);
-  else if (dev && m.t === 'dev') {                          // phím thử, chỉ khi chơi một mình
+  } else if (dev && m.t === 'dev') {                          // phím thử, chỉ khi chơi một mình
     if (m.k === 'line') quickLine(s);
     else if (m.k === 'land' && cellOk(m.cell)) toggleEnemyLand(s, m.cell);
     else if (m.k === 'soldier' && cellOk(m.cell)) toggleTestSoldier(s, m.cell);
@@ -673,7 +632,7 @@ export type BarracksTuple = [number, number, number, number, [number, number][]]
 export interface Snapshot {
   time: number; win: 0 | Side; ff: 0 | 1;
   units: UnitTuple[];
-  ctrl: [number, number]; ord: [[Cmd, Cmd], [Cmd, Cmd]];
+  ord: [[Cmd, Cmd], [Cmd, Cmd]];
   prog: [number, Side, number][];
   bk: [BarracksTuple | null, BarracksTuple | null];
   house: [number, number]; gold: [number, number]; know: [number, number];
@@ -692,7 +651,6 @@ export function snapshot(s: State, withOwner: boolean): Snapshot {
       return [u.id, KINDS.indexOf(u.kind), u.side, r2(u.x), r2(u.y), u.hp, a && u.atk ? [r2(u.atk.t), r2(a.x), r2(a.y)] : 0,
               (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.group << 4), r2(u.respawn)];
     }),
-    ctrl: perSide(sd => s.ctrl[sd]),
     ord: perSide(sd => [s.orders[sd][1].c, s.orders[sd][2].c] as [Cmd, Cmd]),
     prog: [...s.progress].map(([i, p]) => [i, p.side, r2(p.t)]),
     bk: perSide(sd => {
@@ -735,7 +693,6 @@ export function applySnapshot(v: State, snap: Snapshot) {
   v.progress = new Map(snap.prog.map(([i, side, t]) => [i, { side, t }]));
   SIDES.forEach((sd, k) => {
     houseOf(v, sd).hp = snap.house[k];
-    v.ctrl[sd] = snap.ctrl[k];
     v.orders[sd][1].c = snap.ord[k][0]; v.orders[sd][2].c = snap.ord[k][1];
     v.gold[sd] = snap.gold[k];
     v.knowledge[sd] = snap.know[k];
@@ -855,7 +812,7 @@ export function selfTest() {
   run(k, 2);
   ok(!k.barracks[2] && !k.blocked[idx(76, 25)], 'barracks destroyed');
   houseOf(k, 2).hp = 2;
-  const w4 = addUnit(k, 'soldier', 1, 86.5, 20.5);          // xa hai đội trưởng Stoneford
+  const w4 = addUnit(k, 'soldier', 1, 86.5, 20.5);
   w4.hold = cellOf(w4.x, w4.y);
   run(k, 2.5);
   const tEnd = k.time; run(k, 1);
@@ -890,25 +847,6 @@ export function selfTest() {
   ok(ad.occ.get(idx(24, 30))!.still[1] === 0, 'advance no capture');
   ad.orders[1][1].c = 'hold'; occupancy(ad);
   ok(ad.occ.get(idx(24, 30))!.still[1] === 1, 'hold captures');
-
-  // Đội trưởng: quân cùng nhóm gần đội trưởng chiếm nhanh hơn 25%
-  const au2 = createState(), far = addUnit(au2, 'soldier', 1, 24.5, 40.5, 1), near = addUnit(au2, 'soldier', 1, 24.5, 44.5, 1);
-  const cap = captainOf(au2, 1, 1);
-  far.hold = idx(24, 40); near.hold = idx(24, 44); cap.x = 23.5; cap.y = 44.5; cap.hold = idx(23, 44);
-  run(au2, CONFIG.captureSeconds / CONFIG.captain.captureBoost + 0.1);
-  ok(au2.owner[idx(24, 44)] === 1 && au2.owner[idx(24, 40)] === 0, 'captain aura');
-
-  // Space đổi quyền điều khiển; đội trưởng đang cầm gục thì về quốc vương, hồi sinh sau 20 giây
-  const sw = createState(), c1 = captainOf(sw, 1, 1), c2 = captainOf(sw, 1, 2), hx = sw.heroes[1].x, cx0 = c1.x;
-  applyInput(sw, 1, { t: 'switch' });
-  run(sw, 0.5, { dx: 1, dy: 0 });
-  ok(sw.ctrl[1] === c1.id && c1.x > cx0 + 1.5 && sw.heroes[1].x === hx, 'control captain');
-  applyInput(sw, 1, { t: 'switch' });
-  ok(sw.ctrl[1] === c2.id && c1.hold === cellOf(c1.x, c1.y), 'switch releases to hold');
-  hit(sw, c2, 100, c2, false);
-  ok(sw.ctrl[1] === sw.heroes[1].id && c2.hp === 0 && sw.units.includes(c2), 'captain falls');
-  run(sw, UNIT.captain.respawn! + 0.1);
-  ok(c2.hp === UNIT.captain.hp, 'captain respawns');
 
   // Đồn trú: thợ mỏ ngừng đào, nhà tự bắn; ra lệnh khác thì thợ mỏ quay lại mỏ
   const gs = createState();

@@ -3,8 +3,8 @@
 import type { Cmd, Recruit, Side, Snapshot } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 3;
-export const RECONNECT_S = 30;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
+export const PROTOCOL = 4;
+export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
 
@@ -15,7 +15,6 @@ export type ClientMsg =
   | { t: 'build'; c: number; r: number }
   | { t: 'recruit'; kind: Recruit; g: number }           // g: 1, 2, hoặc 3 (cả hai: vào nhóm ít quân hơn)
   | { t: 'order'; c: Cmd; g: number; cell?: number }     // hold không có cell: giữ tại chỗ
-  | { t: 'switch' }
   | { t: 'dev'; k: 'line' | 'land' | 'soldier'; cell?: number };
 
 // Máy chủ gửi xuống

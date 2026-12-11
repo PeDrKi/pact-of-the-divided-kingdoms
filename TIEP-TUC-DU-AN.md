@@ -7,7 +7,7 @@ Mở BAT-DAU.md và bản đồ blockout trước. Tài liệu này là kế ho�
 - [x] **1. Dựng bản đồ web bằng hình khối.** Kiểm tra repo PeDrKi/pact-of-the-divided-kingdoms, dùng cấu trúc hiện có nếu đã có mã. Tạo lưới 96 × 48 ô từ dữ liệu, chia 24/48/24 cột. Đặt hai nhà, hai mỏ, Xưởng Cổ và đánh dấu ô kiểm soát. Kiểm tra ô vẫn vuông khi đổi kích thước cửa sổ.
 - [x] **2. Điều khiển quốc vương.** Vẽ Alden bằng một khối dễ nhận ra. Kiểm tra WASD, biên bản đồ, va chạm công trình và chọn đúng ô theo điểm tiếp đất.
 - [x] **3. Kiểm chứng chiếm đất và tiếp tế.** Thử chiếm ô trong 4 giây, tranh chấp, cắt đường về nhà và nối lại. Hiển thị màu chủ, tiến độ, ô mất kết nối và trạng thái Xưởng Cổ. *Đã kiểm bằng trình duyệt tự động; còn chờ người thật chơi thử.*
-- [ ] **4. Thêm đội quân và giao tranh tối thiểu.** Dựng lính khiên và cung thủ trước. Cho tuyển quân, chọn hai nhóm, giao lệnh Tiến/Giữ tuyến/Rút lui, rồi thử đánh và gọi nhóm trong lúc điều khiển Alden. Kiểm tra chỉ số Tấn công 1 của lính khiên và thời điểm gây sát thương. *Thêm theo GDD v0.4:* hướng mặt và đòn sau lưng, Giữ tuyến tự xếp khiên trước cung sau, Rút lui thành Đồn trú, mỗi nhóm có đội trưởng và Space chuyển quyền điều khiển giữa Alden và hai đội trưởng. *Đã làm một phần ngày 11/12/2026:* vàng, nhà lính, thợ mỏ, lính khiên cận chiến, chuột phải đưa lính tới ô, đánh có nhịp chạm (xem mục "Nhà lính và quân" bên dưới). Quốc vương đã tự đánh địch sát bên và hồi sinh (làm cùng PvP). *Ngày 11/12/2026 thêm phần còn lại:* cung thủ, hai nhóm 1/2, lệnh Tiến/Giữ tuyến/Đồn trú, hướng mặt và đòn sau lưng, đội trưởng và Space (xem mục "Quân, nhóm và lệnh" bên dưới). Còn chờ người thật chơi thử.
+- [ ] **4. Thêm đội quân và giao tranh tối thiểu.** Dựng lính khiên và cung thủ trước. Cho tuyển quân, chọn hai nhóm, giao lệnh Tiến/Giữ tuyến/Rút lui, rồi thử đánh và gọi nhóm trong lúc điều khiển Alden. Kiểm tra chỉ số Tấn công 1 của lính khiên và thời điểm gây sát thương. *Thêm theo GDD v0.4:* hướng mặt và đòn sau lưng, Giữ tuyến tự xếp khiên trước cung sau, Rút lui thành Đồn trú, mỗi nhóm có đội trưởng và Space chuyển quyền điều khiển giữa Alden và hai đội trưởng. *Đã làm một phần ngày 11/12/2026:* vàng, nhà lính, thợ mỏ, lính khiên cận chiến, chuột phải đưa lính tới ô, đánh có nhịp chạm (xem mục "Nhà lính và quân" bên dưới). Quốc vương đã tự đánh địch sát bên và hồi sinh (làm cùng PvP). *Ngày 11/12/2026 thêm phần còn lại:* cung thủ, hai nhóm 1/2, lệnh Tiến/Giữ tuyến/Đồn trú, hướng mặt và đòn sau lưng (xem mục "Quân, nhóm và lệnh" bên dưới). Còn chờ người thật chơi thử.
 - [ ] **5. Dựng một nhiệm vụ hoàn chỉnh.** Thử Chương I với xe chở trục bơm. Xe đi khi có tuyến, dừng khi bị cắt và đi tiếp khi nối lại. Thêm AI đơn giản, mục tiêu thắng/thua, nút chơi lại và lời nhắc song ngữ. Cho người thử chơi xem họ có tự tìm được ô làm xe dừng hay không.
 - [ ] **6. Mở rộng sau vòng thử đầu.** Cân vàng, Tri thức, các thời đại và nhánh Cơ Khí. Thử hai cách mở trận để xem phe mất xưởng có thể phản công. Viết đầy đủ Chương II–III, thêm lưu tiến độ, rồi thử khung xương Alden trên bản đồ và làm tài sản đồ họa theo hướng fantasy đã chọn. *Thêm theo GDD v0.4:* tháp canh chỉ bắn khi ô còn nối về nhà, đòn đặc biệt theo thời đại tranh Tri thức với lên đời, bảng khắc chế, hai chỉ huy AI, huy hiệu thành, cấp và hai kỹ năng của Alden, trùm Chương III, trận phụ.
 
@@ -22,8 +22,8 @@ Mở BAT-DAU.md và bản đồ blockout trước. Tài liệu này là kế ho�
 | Sau thử giao tranh | Vai trò sức mạnh của Alden, hồi sinh, cách giáp tương tác với sát thương | Thử Tấn công 3 và hồi sinh sau 20 giây. Giữ Tấn công 1 là chỉ số cơ bản thấp nhất. Chốt riêng sát thương thực nhận sau giáp. |
 | Trước khi khóa phạm vi bản đầu | Ưu tiên Chương I hay chế độ đấu AI phá nhà? Có hỗ trợ điện thoại không? | Dùng Chương I để kiểm tra tuyến tiếp tế, rồi mở rộng sang đấu AI và điện thoại sau khi có dữ liệu thử. |
 | Trước khi viết toàn bộ lời thoại | Chốt Alden, Garran, Valewatch, Stoneford, tên chiến dịch và phạm vi lưu tiến độ | Dùng các tên hiện tại trong bản thử, lưu ngôn ngữ và chương đã mở. Xác định riêng nhu cầu lưu giữa trận. |
-| Sau khi thử PvP | Garran cùng chỉ số Alden, nhà 200 máu, cổng xưởng 2 ô, thoát là thua | Dùng như bản hiện tại, chỉnh sau khi đấu thử vài trận thật. |
-| Trước bước 4 | Đội trưởng và nhập vai bằng Space, Đồn trú thay Rút lui, hướng mặt (GDD v0.4) | Thử cả ba trong bước 4 vì chúng đổi cách điều khiển. Các mục còn lại của v0.4 xem bảng cuối tài liệu đó. |
+| Sau khi thử PvP | Garran cùng chỉ số Alden, nhà 200 máu, cổng xưởng 2 ô, thoát là thua | **Tạm đồng ý 11/12/2026.** Chỉnh sau khi đấu thử vài trận thật. |
+| Trước bước 4 | Đội trưởng và nhập vai bằng Space, Đồn trú thay Rút lui, hướng mặt (GDD v0.4) | **Đã chốt 11/12/2026:** không có đội trưởng, có Đồn trú thay Rút lui và có hướng mặt. Các mục còn lại của v0.4 xem bảng cuối tài liệu đó. |
 | Trước khi sản xuất hình ảnh | Chọn công cụ rig, số hướng và phong cách cuối | Dùng mẫu khung xương để thử dáng đứng, bước và đánh. Đo độ dễ đọc ở kích thước thật trước khi vẽ cả đội hình. |
 
 **Điểm bàn giao đầu tiên** là mở được bản web có lưới và năm khối màu, di chuyển Alden tới một ô, chiếm ô đó và nhìn thấy tuyến tới Xưởng Cổ được nối hoặc bị cắt. **Đã đạt ngày 11/12/2026** (xem dưới).
@@ -68,9 +68,9 @@ Repo kiểm tra ngày 11/12/2026 vẫn trống (chưa có commit), nên dùng ph
 
 **Tự kiểm tra** có thêm 15 phép thử, tổng cộng 29: chỗ đặt nhà lính, giá, giới hạn một nhà, thời gian xây, tuyển quân, thợ mỏ đào, thu nhập, lấy đà, nhịp chạm, hạ địch, lính chiếm ô, đi vòng qua nhà.
 
+**Đã chốt 11/12/2026:** thông số nhà lính là giá 100, rộng 3 × 3, xây 8 giây, mỗi phe một nhà. Nhà lính được đặt cả trên đất đã chiếm ở vùng giữa, miễn là đất đó còn nối về nhà.
+
 **Lựa chọn tạm, cần bạn xác nhận:**
-- Thông số nhà lính: giá 100, rộng 3 × 3, xây 8 giây, mỗi phe một nhà.
-- Nhà lính được đặt cả trên đất đã chiếm ở vùng giữa, miễn là đất đó còn nối về nhà.
 - Vẫn bắt đầu với một thợ mỏ như GDD, dù sau đó mọi quân đều phải tuyển từ nhà lính.
 - Alden chưa đánh và chưa bị đánh.
 
@@ -80,9 +80,9 @@ Repo kiểm tra ngày 11/12/2026 vẫn trống (chưa có commit), nên dùng ph
 
 **Cách chạy:** máy chủ chạy trận. Mỗi phòng chạy chính luật trong `shared/core.ts` với 20 nhịp mỗi giây (trên Cloudflare là một Durable Object, trên Node là một đối tượng trong tiến trình). Hai trình duyệt chỉ gửi lệnh (đi, xây, tuyển, đưa lính) và vẽ lại ảnh chụp trạng thái. Lệnh gửi lên được kiểm tra, mỗi người tối đa 30 lệnh/giây. Phòng đang chờ người thứ hai dùng Hibernation API nên không tốn hạn mức.
 
-**Sảnh:** Tạo phòng PvP sinh mã 5 ký tự, người kia nhập mã để vào. Người tạo phòng là Valewatch, người vào sau là Stoneford. Phòng đã có trận thì người thứ ba không vào được. Ai thoát giữa trận thì xử thua (từ 11/12/2026: sau 30 giây chờ vào lại, xem mục "Vào lại trận khi rớt mạng").
+**Sảnh:** Tạo phòng PvP sinh mã 5 ký tự, người kia nhập mã để vào. Người tạo phòng là Valewatch, người vào sau là Stoneford. Phòng đã có trận thì người thứ ba không vào được. Ai thoát giữa trận thì xử thua (từ 11/12/2026: sau 1 phút chờ vào lại, xem mục "Vào lại trận khi rớt mạng").
 
-**Luật PvP (đề xuất, chờ bạn xác nhận):**
+**Luật PvP (người tạo game tạm đồng ý ngày 11/12/2026):**
 - Garran là quốc vương Stoneford, cùng chỉ số với Alden: máu 30, Tấn công 3, tự đánh địch sát bên, gục thì hồi sinh sau 20 giây.
 - Nhà chính có 200 máu, nhà lính có 80 máu. Lính khiên tự đánh công trình khi không có quân địch trong tầm. Phá nhà chính đối phương là thắng.
 - Cổng xưởng rộng 2 ô, (47, 28) và (48, 28), phải giữ cả hai ô mới được thưởng. Mục đích là sửa chỗ ô cổng cũ gần Valewatch hơn một ô.
@@ -115,10 +115,10 @@ Với cả bốn cách, hai Chrome đặt tên, tạo phòng, vào phòng, thấ
 
 **Chưa kiểm:** ảnh Docker (máy ở đây không có Docker daemon) và triển khai thật lên Cloudflare (cần tài khoản của bạn).
 
-**Lựa chọn tạm, cần bạn xác nhận:**
-- Tên không bắt buộc duy nhất, nên hai người cùng tên sẽ hiện hai dòng trong bảng xếp hạng.
-- Chưa giới hạn số lần tạo người chơi trên mỗi IP.
-- Khách không đặt tên vẫn chơi được, nhưng không vào bảng xếp hạng.
+**Đã chốt 11/12/2026:**
+- Tên không bắt buộc khác nhau, nên hai người cùng tên sẽ hiện hai dòng trong bảng xếp hạng.
+- Không bắt buộc đặt tên. Người chưa đặt tên hiện trong phòng là "Player" kèm số thứ tự vào phòng: Player 1 là người tạo phòng, Player 2 là người vào sau. Khách không vào bảng xếp hạng.
+- Giới hạn tạo người chơi theo địa chỉ mạng: xem mục bên dưới.
 
 Trang chơi thử trên claude.ai chỉ còn chế độ một mình.
 
@@ -130,7 +130,7 @@ Trình duyệt gửi số phiên bản giao thức (`PROTOCOL` trong `web/shared
 
 Mỗi địa chỉ mạng chỉ tạo được một số người chơi trong một khoảng thời gian, vượt thì API trả 429 và sảnh báo "đã tạo quá nhiều người chơi, hãy thử lại sau hoặc chơi với tư cách khách". Đổi tên không bị tính. Database chỉ lưu bản băm địa chỉ (cột `ip_hash`, migration `0002_player_ip.sql`). IPv6 tính theo cả dải /64. Cloudflare lấy địa chỉ từ `CF-Connecting-IP`. Node lấy từ kết nối, hoặc từ `X-Forwarded-For` khi đặt `TRUST_PROXY=1` (chạy sau proxy). Đã thử thật trên `wrangler dev` và máy chủ Node.
 
-**Chờ bạn chốt:** con số giới hạn. Đang dùng số tạm **5 người chơi mỗi 24 giờ** (`SIGNUP_LIMIT` trong `web/backend/db.ts`).
+**Đã chốt 11/12/2026:** tối đa **4 người chơi mỗi 24 giờ** trên một địa chỉ (`SIGNUP_LIMIT` trong `web/backend/db.ts`).
 
 **Giới hạn đã biết:** bản băm IPv4 không có khóa bí mật nên ai lấy được database vẫn dò ngược ra được IP. Hai yêu cầu tạo cùng lúc có thể vượt mức một người.
 
@@ -142,28 +142,26 @@ Thêm workflow `.github/workflows/pages.yml`: mỗi lần `main` đổi trong `w
 
 ### Quân, nhóm và lệnh · 11/12/2026
 
-Phần còn lại của bước 4, làm theo đề xuất gửi bạn ngày 11/12/2026. Các số dưới đây là **số tạm, chờ bạn chốt** (đầu tệp `web/shared/core.ts`, `CONFIG` và `UNIT`).
+Phần còn lại của bước 4. **Người tạo game chốt ngày 11/12/2026:** đồng ý các số và phím dưới đây, **không cần đội trưởng** (đã bỏ khỏi mã, cùng phím Space). Số nằm ở đầu tệp `web/shared/core.ts`, trong `CONFIG` và `UNIT`.
 
 - **Cung thủ** (phím V): 75 vàng, tuyển 6 giây, máu 6, Tấn công 2, tầm 5 ô, lấy đà 0,5 giây, mỗi đòn cách 1,5 giây. Bắn tức thời ở nhịp chạm, chưa có mũi tên bay.
 - **Hai nhóm:** phím 1 và 2 chọn nhóm, nhấn lại cùng phím thì chọn cả hai. Quân mới tuyển vào nhóm đang chọn (chọn cả hai thì vào nhóm ít quân hơn) và theo luôn lệnh hiện tại của nhóm. Thợ mỏ không thuộc nhóm.
-- **Lệnh** áp cho nhóm đang chọn. Chuột phải: Giữ tuyến tại ô. X: Giữ tuyến tại chỗ (quanh tâm nhóm). Giữ tuyến tự xếp khiên và đội trưởng ở ô đích, cung lùi 2 ô về phía nhà mình. Z: Tiến tới ô dưới chuột (chuột ngoài bản đồ thì tới trước nhà địch), đuổi đánh mọi thứ dọc đường không giới hạn khoảng cách, chưa tới ô đích thì không chiếm ô. C: Đồn trú.
+- **Lệnh** áp cho nhóm đang chọn. Chuột phải: Giữ tuyến tại ô. X: Giữ tuyến tại chỗ (quanh tâm nhóm). Giữ tuyến tự xếp khiên ở ô đích, cung lùi 2 ô về phía nhà mình. Z: Tiến tới ô dưới chuột (chuột ngoài bản đồ thì tới trước nhà địch), đuổi đánh mọi thứ dọc đường không giới hạn khoảng cách, chưa tới ô đích thì không chiếm ô. C: Đồn trú.
 - **Đồn trú thay Rút lui:** nhóm về trước nhà. Khi còn ít nhất một nhóm đồn trú, thợ mỏ vào sát nhà và ngừng đào (mất vàng của thợ mỏ), nhà tự bắn địch trong 6 ô (Tấn công 2, mỗi 1,5 giây). Ra lệnh khác cho nhóm đó thì thợ mỏ quay lại mỏ.
 - **Hướng mặt:** 4 hướng, theo hướng đi và hướng đánh. Đánh từ phía sau (lệch quá 120° so với hướng nhìn) thì x1,5, làm tròn lên, nên đòn 1 thành 2. Lính khiên chặn một nửa đòn tầm xa từ phía trước (cung thủ, nhà bắn), ít nhất vẫn mất 1. Vạch dưới chân cho biết hướng nhìn.
-- **Đội trưởng:** mỗi nhóm một đội trưởng có sẵn từ đầu trận, máu 20, Tấn công 2, gục thì hồi sinh ở nhà sau 20 giây. Hào quang: quân cùng nhóm trong 3 ô chiếm ô nhanh hơn 25%. Space đổi quyền điều khiển Alden → đội trưởng 1 → đội trưởng 2, bỏ qua người đang gục. Đội trưởng vừa rời tay giữ tuyến tại chỗ, Alden không cầm thì đứng yên và vẫn tự đánh. Đội trưởng đang cầm mà gục thì quyền về Alden.
 - **Phím thử** của chế độ một mình chuyển sang Shift + C/X/B/R.
 - Sửa lỗi cũ: chơi một mình, đặt nhà lính xong vẫn còn ở chế độ đặt nên cú chuột phải đầu tiên bị nuốt.
-- Giao thức tăng lên 2.
+- Giao thức tăng lên 2, rồi lên 4 khi bỏ đội trưởng.
 
-**Tự kiểm tra** thêm 17 phép thử (tổng 58): sát thương sau lưng, khiên đỡ trước, cung bắn xa, đội hình, Tiến không chiếm dọc đường, hào quang, Space, đội trưởng gục và hồi sinh, đồn trú, tuyển vào nhóm, kiểm tra lệnh sai. Đã thử trên trình duyệt: tuyển vào hai nhóm, chuột phải xếp đội hình, Z/X/C/Space đổi đúng lệnh và quyền điều khiển.
+**Tự kiểm tra** thêm 12 phép thử (tổng 53): sát thương sau lưng, khiên đỡ trước, cung bắn xa, đội hình, Tiến không chiếm dọc đường, đồn trú, tuyển vào nhóm, kiểm tra lệnh sai. Đã thử trên trình duyệt: tuyển vào hai nhóm, chuột phải xếp đội hình, Z/X/C đổi đúng lệnh.
 
-**Lựa chọn tạm khác cần bạn xác nhận:**
-- Đồn trú một nhóm cũng làm thợ mỏ vào nhà và nhà bắn (không cần cả hai nhóm).
-- Đội trưởng không tốn vàng và không tính vào số quân của nhóm.
-- Nhân vật đang cầm không nhận lệnh nhóm.
+**Đã chốt:** chỉ cần một nhóm đồn trú là thợ mỏ vào nhà và nhà bắn, không cần cả hai nhóm.
 
 ### Vào lại trận khi rớt mạng · 11/12/2026
 
-Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi người. Rớt mạng giữa trận thì trận vẫn chạy, không tạm dừng. Trình duyệt tự thử vào lại mỗi giây bằng mã đó, thanh dưới đếm ngược "Mất kết nối · đang vào lại trận". Đối thủ thấy "Đối thủ mất kết nối · chờ vào lại tối đa … giây". Vào lại được thì nhận lại toàn bộ bản đồ và đấu tiếp. Quá **30 giây** (số tạm, `RECONNECT_S` trong `web/shared/protocol.ts`) thì xử thua như thoát trận. Kết nối cũ còn treo bị đóng khi người đó vào lại. Mã giữ chỗ sai hoặc trận đã xong thì báo "Không vào lại được: trận đã kết thúc". Giao thức tăng lên 3.
+Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi người. Rớt mạng giữa trận thì trận vẫn chạy, không tạm dừng. Trình duyệt tự thử vào lại mỗi giây bằng mã đó, thanh dưới đếm ngược "Mất kết nối · đang vào lại trận". Đối thủ thấy "Đối thủ mất kết nối · chờ vào lại tối đa … giây". Vào lại được thì nhận lại toàn bộ bản đồ và đấu tiếp. Quá **1 phút** (đã chốt 11/12/2026, `RECONNECT_S` trong `web/shared/protocol.ts`) thì xử thua như thoát trận. Kết nối cũ còn treo bị đóng khi người đó vào lại. Mã giữ chỗ sai hoặc trận đã xong thì báo "Không vào lại được: trận đã kết thúc". Giao thức tăng lên 3.
+
+**Chưa push lên GitHub** theo ý người tạo game (11/12/2026).
 
 **Đã kiểm:** test backend (rớt, vào lại, mã sai, kết nối cũ treo, quá hạn thì thua). Chạy thật trên máy chủ Node và `wrangler dev`: rớt rồi vào lại thì đấu tiếp và nhận lại bản đồ, mã sai bị từ chối. Trên trình duyệt: cắt kết nối thì trang tự vào lại, đối thủ rớt thì hiện dòng đếm ngược.
 
