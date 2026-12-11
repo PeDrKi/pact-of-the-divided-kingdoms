@@ -14,9 +14,29 @@ const hex = (bytes: ArrayBuffer | Uint8Array) => [...new Uint8Array(bytes)].map(
 const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 const TOKEN = /^[0-9a-f]{48}$/;
 
-export async function createPlayer(sql: Sql, name: string): Promise<PlayerCreated> {
+// Giới hạn tạo người chơi trên mỗi địa chỉ mạng.
+export const SIGNUP_LIMIT = { count: 4, windowMs: 24 * 3600_000 };
+
+// Khóa đếm của một địa chỉ: IPv4 giữ nguyên, IPv6 lấy dải /64 vì mỗi nhà thường được cấp cả dải.
+export function ipKey(ip: string) {
+  ip = ip.trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');   // IPv4 viết dạng IPv6 trong Node
+  if (!ip.includes(':')) return ip;
+  const [head, tail = ''] = ip.split('::');
+  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  const full = [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b];
+  return full.slice(0, 4).map(h => parseInt(h, 16) || 0).join(':') + '::/64';
+}
+
+// Trả về null khi địa chỉ đã tạo đủ số người chơi trong khoảng thời gian giới hạn.
+// shortcut: đếm rồi mới ghi nên hai yêu cầu đồng thời có thể vượt mức 1 người; cần chặt hơn thì gộp thành một câu INSERT … SELECT.
+export async function createPlayer(sql: Sql, name: string, ip = ''): Promise<PlayerCreated | null> {
+  const now = Date.now(), ipHash = ip ? await sha256('pdk-ip:' + ipKey(ip)) : null;
+  if (ipHash) {
+    const row = await sql.first<{ n: number }>('SELECT COUNT(*) AS n FROM players WHERE ip_hash = ? AND created_at > ?', [ipHash, now - SIGNUP_LIMIT.windowMs]);
+    if ((row?.n ?? 0) >= SIGNUP_LIMIT.count) return null;
+  }
   const token = hex(crypto.getRandomValues(new Uint8Array(24)));
-  const { lastId } = await sql.run('INSERT INTO players (name, token_hash, created_at) VALUES (?, ?, ?)', [name, await sha256(token), Date.now()]);
+  const { lastId } = await sql.run('INSERT INTO players (name, token_hash, created_at, ip_hash) VALUES (?, ?, ?, ?)', [name, await sha256(token), now, ipHash]);
   return { id: lastId, name, token };
 }
 

@@ -49,7 +49,8 @@ npm ci && npm run build
 PORT=8787 DB_FILE=./data/pdk.sqlite npm run server
 ```
 
-- Biến môi trường: `PORT` (mặc định 8787), `HOST` (mặc định 0.0.0.0), `DB_FILE` (tệp SQLite), `STATIC_DIR` (thư mục trang, mặc định `frontend/dist`).
+- Biến môi trường: `PORT` (mặc định 8787), `HOST` (mặc định 0.0.0.0), `DB_FILE` (tệp SQLite), `STATIC_DIR` (thư mục trang, mặc định `frontend/dist`), `TRUST_PROXY`.
+- Chạy sau proxy (Render, Railway, nginx…) thì đặt `TRUST_PROXY=1` để máy chủ lấy địa chỉ người chơi từ header `X-Forwarded-For`. Không đặt thì mọi người chơi trông như cùng một địa chỉ (của proxy) và chung một giới hạn tạo người chơi. Chạy thẳng ra mạng thì đừng đặt, vì khi đó người chơi tự ghi được header này.
 - Trong mạng LAN, người kia mở `http://<IP máy bạn>:8787`.
 - Database là một tệp, nên nơi chạy phải có ổ đĩa giữ được dữ liệu. Gói miễn phí của Render không có ổ đĩa, nên mỗi lần khởi động lại sẽ mất bảng xếp hạng. Dùng VPS, máy riêng, hoặc thêm một lớp database từ xa (xem phần cuối).
 
@@ -72,10 +73,31 @@ VITE_SERVER=https://dia-chi-backend.example npm run build
 
 Rồi đưa thư mục `frontend/dist` lên nơi phục vụ trang tĩnh. API cho phép gọi từ mọi nguồn vì xác thực bằng mã trong header chứ không dùng cookie.
 
+### 5. GitHub Pages, backend ở Cloudflare
+
+Trang game nằm ở `https://pedrki.github.io/pact-of-the-divided-kingdoms/`, còn phòng đấu, API và database chạy trên Cloudflare. Tệp `.github/workflows/pages.yml` tự build và đưa trang lên mỗi khi `main` có thay đổi trong `web/`.
+
+1. Triển khai backend Cloudflare trước (mục 1) và ghi lại địa chỉ, vd. `https://pdk.ten-ban.workers.dev`.
+2. Trên GitHub, mở **Settings → Secrets and variables → Actions → Variables**, tạo biến `PDK_SERVER` với địa chỉ đó. Địa chỉ phải là `https://` và không có đường dẫn phía sau, vì trang Pages chạy https nên trình duyệt chặn backend http.
+3. Mở **Settings → Pages**, chọn **Source: GitHub Actions**.
+4. Push lên `main`, hoặc vào tab **Actions → GitHub Pages → Run workflow**. Workflow chạy `npm test`, build với `VITE_SERVER=$PDK_SERVER`, rồi đưa `frontend/dist` lên Pages. Thiếu `PDK_SERVER` thì workflow dừng và báo lỗi.
+
+Build thử trên máy giống hệt workflow:
+
+```bash
+VITE_SERVER=https://pdk.ten-ban.workers.dev npm run build
+```
+
+Ghi chú:
+- Trang dùng đường dẫn tương đối (`base: './'`) nên chạy được trong thư mục con `/pact-of-the-divided-kingdoms/`.
+- Bản Cloudflare vẫn phục vụ trang ở địa chỉ `workers.dev`. Hai nơi dùng chung backend nên chung bảng xếp hạng, nhưng tên đã lưu nằm trong trình duyệt theo từng địa chỉ trang, nên đổi nơi chơi thì phải đặt tên lại.
+- Mỗi lần đổi giao thức (`PROTOCOL`), triển khai backend và trang cùng lúc. Người còn mở trang cũ sẽ thấy "Có bản mới, hãy tải lại trang".
+
 ## Database
 
 - `players`: tên, bản băm SHA-256 của mã bí mật (mã gốc chỉ nằm trong trình duyệt người chơi), thời điểm tạo.
 - `matches`: phòng, hai người chơi (khách thì để trống), bên thắng, lý do (`house` là phá nhà, `forfeit` là đối thủ thoát), thời lượng.
+- `players.ip_hash` (thêm ở `0002`): bản băm địa chỉ mạng lúc tạo người chơi, IPv6 tính theo dải /64. Mỗi địa chỉ tạo tối đa `SIGNUP_LIMIT` người chơi (trong `backend/db.ts`), vượt thì API trả 429.
 - API: `POST /api/players`, `GET`/`PATCH /api/me` (header `Authorization: Bearer <mã>`), `GET /api/leaderboard`, `GET /api/health`.
 - Thêm bảng hoặc cột: tạo `backend/migrations/0002_….sql`. Node tự chạy tệp mới khi khởi động. Cloudflare chạy bằng `npm run deploy:cf`.
 - Muốn dùng database khác (Postgres, libSQL/Turso…): viết thêm một đối tượng `Sql` gồm ba hàm `run`/`all`/`first`, như `backend/node/sql.ts`. Riêng Postgres phải đổi dấu `?` trong câu SQL thành `$1, $2…`.

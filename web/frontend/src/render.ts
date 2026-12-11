@@ -1,11 +1,11 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, workshopState,
+  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, workshopState,
   type Side, type State, type Unit,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
 
-export interface View { cell: number; dpr: number; hover: number; placing: boolean; mySide: Side }
+export interface View { cell: number; dpr: number; hover: number; placing: boolean; mySide: Side; sel: number }
 
 const COL = {
   side: ['#9a9da2', '#1658eb', '#e62932'],
@@ -66,6 +66,17 @@ function drawUnit(u: Unit) {
   }
   ctx.fillStyle = 'rgba(0,0,0,.22)';
   ctx.beginPath(); ctx.ellipse(x, y, k * 0.45, k * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+  if (u.group && u.side === view.mySide && (view.sel & u.group)) {   // nhóm đang chọn: vòng trắng dưới chân
+    ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = '#fff';
+    ctx.beginPath(); ctx.ellipse(x, y, k * 0.55, k * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  const [fx, fy] = FACE[u.face];                                // hướng mặt: vạch dưới chân
+  ctx.lineWidth = Math.max(1.5, k * 0.12); ctx.strokeStyle = COL.dark[u.side];
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + fx * k * 0.75, y + fy * k * 0.4); ctx.stroke();
+  if (u.atk && UNIT[u.kind].ranged) {                          // cung thủ giương cung: đường ngắm
+    ctx.lineWidth = Math.max(1, k * 0.05); ctx.strokeStyle = 'rgba(32,37,44,.45)';
+    ctx.beginPath(); ctx.moveTo(x, y - k * 0.6); ctx.lineTo(u.atk.target.x * k, u.atk.target.y * k); ctx.stroke();
+  }
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.lineJoin = 'round';
   ctx.fillStyle = COL.side[u.side]; ctx.strokeStyle = COL.dark[u.side];
   if (u.kind === 'hero') {
@@ -81,9 +92,15 @@ function drawUnit(u: Unit) {
     hpBar(x, top - k * 0.85, k * 1.1, u.hp, st.hp);
     return;
   }
-  const miner = u.kind === 'miner', w = k * (miner ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
+  const miner = u.kind === 'miner', archer = u.kind === 'archer';
+  const w = k * (miner || archer ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
+  ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = COL.dark[u.side];
   ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
-  if (miner) {                                                // mũ vàng, gõ cuốc khi đang đào
+  if (archer) {                                               // cung cong về phía đang nhìn
+    const sx = fx || (u.side === 1 ? 1 : -1);
+    const a0 = sx > 0 ? 0 : Math.PI;
+    ctx.beginPath(); ctx.arc(x - sx * w * 0.3, top + h * 0.5, w * 0.95, a0 - 0.9, a0 + 0.9); ctx.stroke();
+  } else if (miner) {                                                // mũ vàng, gõ cuốc khi đang đào
     ctx.fillStyle = COL.mine; ctx.fillRect(x - w / 2, top - k * 0.22, w, k * 0.24); ctx.strokeRect(x - w / 2, top - k * 0.22, w, k * 0.24);
     if (u.mining && (performance.now() / 300 | 0) % 2) { ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.3); ctx.lineTo(x + w, top + h * 0.7); ctx.stroke(); }
   } else {                                                    // khiên sáng phía trước

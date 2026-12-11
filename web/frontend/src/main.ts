@@ -1,21 +1,22 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
   CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
-  createState, doorLinked, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
+  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
-import { NAME, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
 import { draw, resize, type View } from './render.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), stage = $('stage'), hud = $('hud');
-const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1 };
+const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1, sel: 1 };   // sel: nhóm đang chọn, 3 là cả hai
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
 let state: State = createState();   // chơi một mình: trạng thái thật; online: dựng lại từ ảnh chụp của máy chủ
-let room = '', ws: WebSocket | null = null, ended = false;
+let room = '', ws: WebSocket | null = null, ended = false, lostKey = 'netLost';
+let seat = '', dropAt = 0, oppAwayUntil = 0;   // rớt mạng: thời điểm mất kết nối; đối thủ rớt: hạn chờ (performance.now)
 let names: [string | null, string | null] = [null, null];
 let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
@@ -49,9 +50,14 @@ function updateHud(s: State) {
     ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
        t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
     : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
-  const who = (sd: Side) => esc(names[sd - 1] ?? t('guest'));
+  const who = (sd: Side) => esc(names[sd - 1] ?? t('player', { n: sd }));   // chưa đặt tên: Player + thứ tự vào phòng
+  const groups = ([1, 2] as const).map(g => {
+    const n = s.units.filter(u => u.side === side && u.group === g).length;
+    return t('groupLine', { g, sel: view.sel & g ? t('selected') : '', n, cmd: t('cmd' + s.orders[side][g].c) });
+  });
   const html =
     box(t('hero' + side), heroLines) +
+    box(t('hGroups'), [...groups, t('groupKeys')]) +
     box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
     box(t('hSides'), [
       ...([1, 2] as const).map(sd => {
@@ -75,7 +81,8 @@ function updateBar(s: State) {
   const side = view.mySide, gold = s.gold[side], b = s.barracks[side], ready = barracksReady(b), msg = s.msg[side];
   setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }));
   const btns: [string, string, number, boolean][] = [
-    ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['miner', 'bMiner', UNIT.miner.cost!, ready], ['soldier', 'bSoldier', UNIT.soldier.cost!, ready],
+    ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['miner', 'bMiner', UNIT.miner.cost!, ready],
+    ['soldier', 'bSoldier', UNIT.soldier.cost!, ready], ['archer', 'bArcher', UNIT.archer.cost!, ready],
   ];
   for (const [act, key, cost, usable] of btns) {
     const el = barEls.btn[act];
@@ -89,13 +96,17 @@ function updateBar(s: State) {
   else if (!doorLinked(s, side, b)) q = t('qPaused');
   else q = t('qTrain', { unit: t('u' + b.queue[0].kind), s: num(UNIT[b.queue[0].kind].train! - b.queue[0].t), n: b.queue.length - 1 });
   setText(barEls.queue, q);
-  setText(barEls.msg, msg ? t(msg.key, msg.vars) : t(view.placing ? 'placeHint' : 'hint'));
-  barEls.msg.classList.toggle('bad', !!msg);
+  const left = (until: number) => Math.max(0, Math.ceil((until - performance.now()) / 1000));
+  const net = play !== 'online' || ended ? ''
+    : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
+    : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : t(view.placing ? 'placeHint' : 'hint')));
+  barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
 function act(name: string) {
   if (play === 'lobby' || ended) return;
-  if (name === 'miner' || name === 'soldier') { send({ t: 'recruit', kind: name }); return; }
+  if (name === 'miner' || name === 'soldier' || name === 'archer') { send({ t: 'recruit', kind: name, g: view.sel }); return; }
   // Đã có nhà lính hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
   if (state.barracks[view.mySide] || state.gold[view.mySide] < CONFIG.barracks.cost) send({ t: 'build', c: -1, r: -1 });
   else view.placing = true;
@@ -176,8 +187,8 @@ async function saveName(): Promise<boolean> {
     saveProfile(profile);
     await refreshLobbyData();
     return true;
-  } catch {
-    lobbyMsg('netFail');
+  } catch (e) {
+    lobbyMsg(e instanceof ApiError && e.status === 429 ? 'netTooMany' : 'netFail');
     return false;
   }
 }
@@ -190,7 +201,7 @@ function closeSocket() {
 }
 
 function showLobby() {
-  play = 'lobby'; ended = false; view.placing = false;
+  play = 'lobby'; ended = false; view.placing = false; lostKey = 'netLost';
   closeSocket();
   result.classList.add('hidden'); lobby.classList.remove('hidden');
   lobbyMsg('');
@@ -199,7 +210,7 @@ function showLobby() {
 
 function startSolo() {
   closeSocket();
-  play = 'solo'; view.mySide = 1; ended = false; view.placing = false; names = [null, null];
+  play = 'solo'; view.mySide = 1; view.sel = 1; ended = false; view.placing = false; names = [null, null];
   state = createState(); sentMove = { dx: 0, dy: 0 };
   lobby.classList.add('hidden'); result.classList.add('hidden');
 }
@@ -210,22 +221,33 @@ async function connect(code: string) {
   if (!(await saveName())) return;
   closeSocket();
   lobbyMsg('netConnecting');
-  room = code;
+  room = code; seat = ''; dropAt = 0; oppAwayUntil = 0;
+  openSocket();
+}
+
+// Mở kết nối phòng. Có seat là vào lại trận đang đấu sau khi rớt mạng.
+function openSocket() {
   let sock: WebSocket;
-  try { sock = new WebSocket(roomUrl(code)); } catch { lobbyMsg('netFail'); return; }
+  try { sock = new WebSocket(roomUrl(room) + (seat ? '&seat=' + seat : '')); } catch { dropped(); return; }
   ws = sock;
+  const stop = (key: string) => { closeSocket(); if (play === 'online') { lostKey = key; showResult(true); } else lobbyMsg(key); };
   sock.onmessage = e => {
     if (ws !== sock) return;
     let m: ServerMsg;
     try { m = JSON.parse(String(e.data)); } catch { return; }
+    if (m.t === 'version' || (m.t === 'hello' && m.v !== PROTOCOL)) { stop('netOld'); return; }
     if (m.t === 'hello') {
       view.mySide = m.side === 2 ? 2 : 1;
+      seat = m.seat; dropAt = 0;
       if (profile) sock.send(JSON.stringify({ t: 'auth', token: profile.token } satisfies ClientMsg));
-      lobbyMsg('', code);
+      if (play === 'lobby') lobbyMsg('', room);
     } else if (m.t === 'full') lobbyMsg('netFull');
+    else if (m.t === 'gone') stop('netGone');
     else if (m.t === 'names') names = m.names;
+    else if (m.t === 'away') { if (m.side !== view.mySide) oppAwayUntil = m.s ? performance.now() + m.s * 1000 : 0; }
     else if (m.t === 'start') {
-      play = 'online'; ended = false; view.placing = false;
+      const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
+      play = 'online'; ended = false; view.placing = false; if (!back) view.sel = 1;
       state = createState(); sentMove = { dx: 0, dy: 0 };
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
@@ -238,15 +260,24 @@ async function connect(code: string) {
     if (ws !== sock) return;
     ws = null;
     if (play === 'lobby' && lobbyState.key !== 'netFull') lobbyMsg('netFail');
-    else if (play === 'online' && !ended) showResult(true);
+    else if (play === 'online' && !ended) dropped();
   };
+}
+
+// Rớt mạng giữa trận: thử vào lại mỗi giây cho tới hết thời gian chờ của máy chủ.
+function dropped() {
+  if (play !== 'online' || ended) return;
+  if (!dropAt) dropAt = performance.now();
+  sentMove = { dx: 0, dy: 0 };
+  if (!seat || performance.now() - dropAt > RECONNECT_S * 1000) { lostKey = 'netLost'; showResult(true); return; }
+  setTimeout(() => { if (play === 'online' && !ended && !ws) openSocket(); }, 1000);
 }
 
 function showResult(lost = false) {
   ended = true; view.placing = false;
   const s = state;
   let title: string, sub = '';
-  if (lost || !s.winner) title = t('netLost');
+  if (lost || !s.winner) title = t(lostKey);
   else if (play === 'online') {
     title = s.winner === view.mySide ? t('youWin') : t('youLose');
     sub = s.forfeit ? t('oppLeft') : t('houseFell', { side: t('side' + other(s.winner)) });
@@ -299,16 +330,27 @@ addEventListener('keydown', e => {
   keys.add(e.code);
   pushMove();
   if (e.repeat) return;
-  if (e.code === 'KeyF') act('barracks');
-  else if (e.code === 'KeyG') act('miner');
-  else if (e.code === 'KeyH') act('soldier');
-  else if (e.code === 'Escape') view.placing = false;
-  else if (play === 'solo') {                          // phím thử chỉ có khi chơi một mình
+  if (e.shiftKey) {
+    if (play !== 'solo') return;                       // phím thử (Shift + …) chỉ có khi chơi một mình
     if (e.code === 'KeyR') startSolo();
     else if (e.code === 'KeyB') send({ t: 'dev', k: 'line' });
     else if (e.code === 'KeyC' && view.hover >= 0) send({ t: 'dev', k: 'land', cell: view.hover });
     else if (e.code === 'KeyX' && view.hover >= 0) send({ t: 'dev', k: 'soldier', cell: view.hover });
+    return;
   }
+  if (e.code === 'KeyF') act('barracks');
+  else if (e.code === 'KeyG') act('miner');
+  else if (e.code === 'KeyH') act('soldier');
+  else if (e.code === 'KeyV') act('archer');
+  else if (e.code === 'Digit1' || e.code === 'Digit2') { const g = e.code === 'Digit1' ? 1 : 2; view.sel = view.sel === g ? 3 : g; }
+  else if (e.code === 'KeyZ') {                        // Tiến tới ô dưới chuột, chuột ngoài bản đồ thì tới nhà địch
+    const h = houseOf(state, other(view.mySide));
+    const cell = view.hover >= 0 ? view.hover : idx(view.mySide === 1 ? h.x - 1 : h.x + h.w, h.y + 3);
+    send({ t: 'order', c: 'advance', g: view.sel, cell });
+  }
+  else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
+  else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
+  else if (e.code === 'Escape') view.placing = false;
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
@@ -320,13 +362,13 @@ canvas.addEventListener('mouseleave', () => { view.hover = -1; });
 canvas.addEventListener('mousedown', e => {
   if (e.button !== 0 || !view.placing || view.hover < 0 || ended) return;
   const c = colOf(view.hover) - 1, r = rowOf(view.hover) - 1;
+  if (canPlaceBarracks(state, view.mySide, c, r)) view.placing = false;   // kiểm trước khi gửi: chơi một mình thì lệnh chạy ngay
   send({ t: 'build', c, r });
-  if (canPlaceBarracks(state, view.mySide, c, r)) view.placing = false;
 });
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (view.placing) { view.placing = false; return; }
-  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', cell: view.hover });
+  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: view.hover });
 });
 
 // ===== Vòng lặp =====

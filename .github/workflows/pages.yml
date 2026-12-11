@@ -1,0 +1,60 @@
+# Build trang game cho GitHub Pages, trỏ về backend Cloudflare bằng VITE_SERVER.
+# Cần đặt biến kho PDK_SERVER (Settings → Secrets and variables → Actions → Variables), vd. https://pdk.ten-ban.workers.dev
+# và chọn Settings → Pages → Source: GitHub Actions. Xem web/README.md.
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Kiểm tra PDK_SERVER
+        env:
+          PDK_SERVER: ${{ vars.PDK_SERVER }}
+        run: |
+          # Trang GitHub Pages chạy https nên backend cũng phải là https, nếu không trình duyệt chặn.
+          if [[ ! "$PDK_SERVER" =~ ^https://[^/]+/?$ ]]; then
+            echo "::error::Đặt biến kho PDK_SERVER là địa chỉ https của backend, vd. https://pdk.ten-ban.workers.dev"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_SERVER: ${{ vars.PDK_SERVER }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

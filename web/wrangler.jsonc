@@ -15,7 +15,7 @@
       "binding": "DB",
       "database_name": "pdk-db",
       // Thay bằng id mà `npx wrangler d1 create pdk-db` in ra. Chạy thử trên máy thì để nguyên cũng được.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d04961d8-1c3b-4a02-843e-b0bbd68313d4",
       "migrations_dir": "backend/migrations"
     }
   ]

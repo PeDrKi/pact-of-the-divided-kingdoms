@@ -1,6 +1,6 @@
 // Nối tới backend. Mặc định cùng nguồn với trang; đặt VITE_SERVER khi build nếu trang và máy chủ ở hai nơi
 // khác nhau (vd. trang trên GitHub Pages, máy chủ trên Cloudflare hoặc VPS).
-import type { LeaderRow, Me, PlayerCreated } from '../../shared/protocol.ts';
+import { PROTOCOL, type LeaderRow, type Me, type PlayerCreated } from '../../shared/protocol.ts';
 
 const SERVER = String(import.meta.env.VITE_SERVER ?? '').replace(/\/$/, '');
 export const hasServer = !!SERVER || location.protocol === 'http:' || location.protocol === 'https:';
@@ -28,7 +28,7 @@ export const fetchLeaderboard = () => api<LeaderRow[]>('/api/leaderboard');
 
 export function roomUrl(code: string) {
   const base = SERVER ? SERVER.replace(/^http/, 'ws') : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
-  return `${base}/ws?room=${encodeURIComponent(code)}`;
+  return `${base}/ws?room=${encodeURIComponent(code)}&v=${PROTOCOL}`;
 }
 
 // Hồ sơ người chơi nằm trong trình duyệt: mã bí mật chỉ gửi cho máy chủ của game.

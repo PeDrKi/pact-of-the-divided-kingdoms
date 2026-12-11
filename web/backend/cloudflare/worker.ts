@@ -41,7 +41,7 @@ const upgradeResponse = (client: CfWebSocket) => new Response(null, { status: 10
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/api/')) return handleApi(req, d1Sql(env.DB));
+    if (url.pathname.startsWith('/api/')) return handleApi(req, d1Sql(env.DB), req.headers.get('CF-Connecting-IP') ?? '');
     if (url.pathname === '/ws') {
       const code = (url.searchParams.get('room') ?? '').toUpperCase();
       if (!ROOM_CODE.test(code)) return new Response('Mã phòng không hợp lệ', { status: 400 });
@@ -70,7 +70,11 @@ export class Room {
     let c = this.cache.get(ws);
     if (!c) {
       const a = ws.deserializeAttachment() as Attachment;
-      c = { ws, side: a.side, player: a.player, send: d => { try { ws.send(d); } catch { /* vừa đóng */ } } };
+      c = {
+        ws, side: a.side, player: a.player,
+        send: d => { try { ws.send(d); } catch { /* vừa đóng */ } },
+        close: () => { try { ws.close(4002, 'replaced'); } catch { /* đã đóng */ } },
+      };
       this.cache.set(ws, c);
     }
     return c;
@@ -96,13 +100,13 @@ export class Room {
 
   async fetch(req: Request): Promise<Response> {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Cần kết nối WebSocket', { status: 426 });
-    const code = (new URL(req.url).searchParams.get('room') ?? '').toUpperCase();
+    const url = new URL(req.url), code = (url.searchParams.get('room') ?? '').toUpperCase();
     const pair = new WebSocketPair(), client = pair[0], server = pair[1];
-    const room = this.game(code), side = room.freeSide();
-    if (!side) {
+    const room = this.game(code), side = room.admit(url.searchParams.get('v'), url.searchParams.get('seat'));
+    if (typeof side === 'object') {
       server.accept();
-      server.send(JSON.stringify({ t: 'full' }));
-      server.close(4001, 'full');
+      server.send(JSON.stringify(side));
+      server.close(4001, side.t);
       return upgradeResponse(client);
     }
     this.ctx.acceptWebSocket(server);

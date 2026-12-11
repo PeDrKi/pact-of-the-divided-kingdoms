@@ -26,7 +26,8 @@ async function readName(req: Request) {
 
 const bearer = (req: Request) => (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
 
-export async function handleApi(req: Request, sql: Sql): Promise<Response> {
+// ip: địa chỉ người gọi do lớp chạy cung cấp (Cloudflare: CF-Connecting-IP, Node: socket hoặc X-Forwarded-For).
+export async function handleApi(req: Request, sql: Sql, ip = ''): Promise<Response> {
   const { pathname } = new URL(req.url);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   try {
@@ -34,7 +35,9 @@ export async function handleApi(req: Request, sql: Sql): Promise<Response> {
     if (pathname === '/api/leaderboard' && req.method === 'GET') return json(await leaderboard(sql));
     if (pathname === '/api/players' && req.method === 'POST') {
       const name = await readName(req);
-      return name ? json(await createPlayer(sql, name), 201) : json({ error: 'bad_name' }, 400);
+      if (!name) return json({ error: 'bad_name' }, 400);
+      const p = await createPlayer(sql, name, ip);
+      return p ? json(p, 201) : json({ error: 'too_many_players' }, 429);
     }
     if (pathname === '/api/me') {
       const me = await playerByToken(sql, bearer(req));
