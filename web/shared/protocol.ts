@@ -1,9 +1,9 @@
 // Hợp đồng giữa frontend và backend: tin nhắn WebSocket và dữ liệu API.
 // Sửa một bên mà quên bên kia thì `npm run typecheck` báo lỗi.
-import type { Recruit, Side, Snapshot } from './core.ts';
+import type { Cmd, Recruit, Side, Snapshot } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
 
@@ -12,8 +12,9 @@ export type ClientMsg =
   | { t: 'auth'; token: string }
   | { t: 'move'; dx: number; dy: number }
   | { t: 'build'; c: number; r: number }
-  | { t: 'recruit'; kind: Recruit }
-  | { t: 'order'; cell: number }
+  | { t: 'recruit'; kind: Recruit; g: number }           // g: 1, 2, hoặc 3 (cả hai: vào nhóm ít quân hơn)
+  | { t: 'order'; c: Cmd; g: number; cell?: number }     // hold không có cell: giữ tại chỗ
+  | { t: 'switch' }
   | { t: 'dev'; k: 'line' | 'land' | 'soldier'; cell?: number };
 
 // Máy chủ gửi xuống

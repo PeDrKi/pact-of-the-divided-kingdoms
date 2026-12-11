@@ -7,7 +7,7 @@ Mở BAT-DAU.md và bản đồ blockout trước. Tài liệu này là kế ho�
 - [x] **1. Dựng bản đồ web bằng hình khối.** Kiểm tra repo PeDrKi/pact-of-the-divided-kingdoms, dùng cấu trúc hiện có nếu đã có mã. Tạo lưới 96 × 48 ô từ dữ liệu, chia 24/48/24 cột. Đặt hai nhà, hai mỏ, Xưởng Cổ và đánh dấu ô kiểm soát. Kiểm tra ô vẫn vuông khi đổi kích thước cửa sổ.
 - [x] **2. Điều khiển quốc vương.** Vẽ Alden bằng một khối dễ nhận ra. Kiểm tra WASD, biên bản đồ, va chạm công trình và chọn đúng ô theo điểm tiếp đất.
 - [x] **3. Kiểm chứng chiếm đất và tiếp tế.** Thử chiếm ô trong 4 giây, tranh chấp, cắt đường về nhà và nối lại. Hiển thị màu chủ, tiến độ, ô mất kết nối và trạng thái Xưởng Cổ. *Đã kiểm bằng trình duyệt tự động; còn chờ người thật chơi thử.*
-- [ ] **4. Thêm đội quân và giao tranh tối thiểu.** Dựng lính khiên và cung thủ trước. Cho tuyển quân, chọn hai nhóm, giao lệnh Tiến/Giữ tuyến/Rút lui, rồi thử đánh và gọi nhóm trong lúc điều khiển Alden. Kiểm tra chỉ số Tấn công 1 của lính khiên và thời điểm gây sát thương. *Thêm theo GDD v0.4:* hướng mặt và đòn sau lưng, Giữ tuyến tự xếp khiên trước cung sau, Rút lui thành Đồn trú, mỗi nhóm có đội trưởng và Space chuyển quyền điều khiển giữa Alden và hai đội trưởng. *Đã làm một phần ngày 11/12/2026:* vàng, nhà lính, thợ mỏ, lính khiên cận chiến, chuột phải đưa lính tới ô, đánh có nhịp chạm (xem mục "Nhà lính và quân" bên dưới). Còn thiếu: cung thủ, hai nhóm 1/2, lệnh Tiến/Giữ tuyến/Rút lui, hướng mặt, đội trưởng. Quốc vương đã tự đánh địch sát bên và hồi sinh (làm cùng PvP).
+- [ ] **4. Thêm đội quân và giao tranh tối thiểu.** Dựng lính khiên và cung thủ trước. Cho tuyển quân, chọn hai nhóm, giao lệnh Tiến/Giữ tuyến/Rút lui, rồi thử đánh và gọi nhóm trong lúc điều khiển Alden. Kiểm tra chỉ số Tấn công 1 của lính khiên và thời điểm gây sát thương. *Thêm theo GDD v0.4:* hướng mặt và đòn sau lưng, Giữ tuyến tự xếp khiên trước cung sau, Rút lui thành Đồn trú, mỗi nhóm có đội trưởng và Space chuyển quyền điều khiển giữa Alden và hai đội trưởng. *Đã làm một phần ngày 11/12/2026:* vàng, nhà lính, thợ mỏ, lính khiên cận chiến, chuột phải đưa lính tới ô, đánh có nhịp chạm (xem mục "Nhà lính và quân" bên dưới). Quốc vương đã tự đánh địch sát bên và hồi sinh (làm cùng PvP). *Ngày 11/12/2026 thêm phần còn lại:* cung thủ, hai nhóm 1/2, lệnh Tiến/Giữ tuyến/Đồn trú, hướng mặt và đòn sau lưng, đội trưởng và Space (xem mục "Quân, nhóm và lệnh" bên dưới). Còn chờ người thật chơi thử.
 - [ ] **5. Dựng một nhiệm vụ hoàn chỉnh.** Thử Chương I với xe chở trục bơm. Xe đi khi có tuyến, dừng khi bị cắt và đi tiếp khi nối lại. Thêm AI đơn giản, mục tiêu thắng/thua, nút chơi lại và lời nhắc song ngữ. Cho người thử chơi xem họ có tự tìm được ô làm xe dừng hay không.
 - [ ] **6. Mở rộng sau vòng thử đầu.** Cân vàng, Tri thức, các thời đại và nhánh Cơ Khí. Thử hai cách mở trận để xem phe mất xưởng có thể phản công. Viết đầy đủ Chương II–III, thêm lưu tiến độ, rồi thử khung xương Alden trên bản đồ và làm tài sản đồ họa theo hướng fantasy đã chọn. *Thêm theo GDD v0.4:* tháp canh chỉ bắn khi ô còn nối về nhà, đòn đặc biệt theo thời đại tranh Tri thức với lên đời, bảng khắc chế, hai chỉ huy AI, huy hiệu thành, cấp và hai kỹ năng của Alden, trùm Chương III, trận phụ.
 
@@ -139,3 +139,24 @@ Mỗi địa chỉ mạng chỉ tạo được một số người chơi trong m
 Thêm workflow `.github/workflows/pages.yml`: mỗi lần `main` đổi trong `web/`, GitHub chạy test, build trang với `VITE_SERVER` lấy từ biến kho `PDK_SERVER` (địa chỉ backend Cloudflare), rồi đưa lên GitHub Pages. Hướng dẫn ở `web/README.md`, mục 5. Đã kiểm build trên máy với `VITE_SERVER` và thấy địa chỉ backend nằm trong mã trang.
 
 **Cần bạn làm khi muốn đưa lên:** triển khai Cloudflare, tạo biến `PDK_SERVER`, bật Pages với nguồn GitHub Actions, rồi push. Chưa chạy workflow thật vì chưa push.
+
+### Quân, nhóm và lệnh · 11/12/2026
+
+Phần còn lại của bước 4, làm theo đề xuất gửi bạn ngày 11/12/2026. Các số dưới đây là **số tạm, chờ bạn chốt** (đầu tệp `web/shared/core.ts`, `CONFIG` và `UNIT`).
+
+- **Cung thủ** (phím V): 75 vàng, tuyển 6 giây, máu 6, Tấn công 2, tầm 5 ô, lấy đà 0,5 giây, mỗi đòn cách 1,5 giây. Bắn tức thời ở nhịp chạm, chưa có mũi tên bay.
+- **Hai nhóm:** phím 1 và 2 chọn nhóm, nhấn lại cùng phím thì chọn cả hai. Quân mới tuyển vào nhóm đang chọn (chọn cả hai thì vào nhóm ít quân hơn) và theo luôn lệnh hiện tại của nhóm. Thợ mỏ không thuộc nhóm.
+- **Lệnh** áp cho nhóm đang chọn. Chuột phải: Giữ tuyến tại ô. X: Giữ tuyến tại chỗ (quanh tâm nhóm). Giữ tuyến tự xếp khiên và đội trưởng ở ô đích, cung lùi 2 ô về phía nhà mình. Z: Tiến tới ô dưới chuột (chuột ngoài bản đồ thì tới trước nhà địch), đuổi đánh mọi thứ dọc đường không giới hạn khoảng cách, chưa tới ô đích thì không chiếm ô. C: Đồn trú.
+- **Đồn trú thay Rút lui:** nhóm về trước nhà. Khi còn ít nhất một nhóm đồn trú, thợ mỏ vào sát nhà và ngừng đào (mất vàng của thợ mỏ), nhà tự bắn địch trong 6 ô (Tấn công 2, mỗi 1,5 giây). Ra lệnh khác cho nhóm đó thì thợ mỏ quay lại mỏ.
+- **Hướng mặt:** 4 hướng, theo hướng đi và hướng đánh. Đánh từ phía sau (lệch quá 120° so với hướng nhìn) thì x1,5, làm tròn lên, nên đòn 1 thành 2. Lính khiên chặn một nửa đòn tầm xa từ phía trước (cung thủ, nhà bắn), ít nhất vẫn mất 1. Vạch dưới chân cho biết hướng nhìn.
+- **Đội trưởng:** mỗi nhóm một đội trưởng có sẵn từ đầu trận, máu 20, Tấn công 2, gục thì hồi sinh ở nhà sau 20 giây. Hào quang: quân cùng nhóm trong 3 ô chiếm ô nhanh hơn 25%. Space đổi quyền điều khiển Alden → đội trưởng 1 → đội trưởng 2, bỏ qua người đang gục. Đội trưởng vừa rời tay giữ tuyến tại chỗ, Alden không cầm thì đứng yên và vẫn tự đánh. Đội trưởng đang cầm mà gục thì quyền về Alden.
+- **Phím thử** của chế độ một mình chuyển sang Shift + C/X/B/R.
+- Sửa lỗi cũ: chơi một mình, đặt nhà lính xong vẫn còn ở chế độ đặt nên cú chuột phải đầu tiên bị nuốt.
+- Giao thức tăng lên 2.
+
+**Tự kiểm tra** thêm 15 phép thử (tổng 56): sát thương sau lưng, khiên đỡ trước, cung bắn xa, đội hình, Tiến không chiếm dọc đường, hào quang, Space, đội trưởng gục và hồi sinh, đồn trú, tuyển vào nhóm, kiểm tra lệnh sai. Đã thử trên trình duyệt: tuyển vào hai nhóm, chuột phải xếp đội hình, Z/X/C/Space đổi đúng lệnh và quyền điều khiển.
+
+**Lựa chọn tạm khác cần bạn xác nhận:**
+- Đồn trú một nhóm cũng làm thợ mỏ vào nhà và nhà bắn (không cần cả hai nhóm).
+- Đội trưởng không tốn vàng và không tính vào số quân của nhóm.
+- Nhân vật đang cầm không nhận lệnh nhóm.

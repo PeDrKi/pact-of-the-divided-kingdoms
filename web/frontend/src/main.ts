@@ -1,7 +1,7 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
-  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
-  createState, doorLinked, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
+  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, captainOf, cellOf, colOf,
+  controlled, createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
 import { NAME, PROTOCOL, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
@@ -11,7 +11,7 @@ import { draw, resize, type View } from './render.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), stage = $('stage'), hud = $('hud');
-const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1 };
+const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1, sel: 1 };   // sel: nhóm đang chọn, 3 là cả hai
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
 let state: State = createState();   // chơi một mình: trạng thái thật; online: dựng lại từ ảnh chụp của máy chủ
@@ -28,7 +28,7 @@ function send(cmd: ClientMsg) {
 
 // ===== Thanh dưới =====
 function cellStatus(s: State, i: number) {
-  const side = view.mySide, me = s.heroes[side], owner = s.owner[i];
+  const side = view.mySide, me = controlled(s, side), owner = s.owner[i];
   if (s.contested.has(i)) return t('stContested');
   if (homeSide(colOf(i))) return t('stHome', { side: t('side' + owner) });
   if (owner === side) return t(s.linked[side][i] ? 'stLinked' : 'stCut', { side: t('side' + side) });
@@ -41,17 +41,25 @@ function cellStatus(s: State, i: number) {
 
 let hudHtml = '';
 function updateHud(s: State) {
-  const side = view.mySide, me = s.heroes[side], i = cellOf(me.x, me.y), ws = workshopState(s);
+  const side = view.mySide, me = controlled(s, side), i = cellOf(me.x, me.y), ws = workshopState(s);
   const box = (h: string, lines: string[]) => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
   const route = !ws.owner ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[ws.owner]!.length }) : t('routeCut');
   const wsLine = `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
   const heroLines = me.hp > 0
     ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
-       t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
+       t('foot', { hp: me.hp, max: UNIT[me.kind].hp, x: num(me.x, 2), y: num(me.y, 2) })]
     : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
   const who = (sd: Side) => esc(names[sd - 1] ?? t('guest'));
+  const groups = ([1, 2] as const).map(g => {
+    const cap = captainOf(s, side, g), n = s.units.filter(u => u.side === side && u.group === g && u.kind !== 'captain').length;
+    return t('groupLine', {
+      g, sel: view.sel & g ? t('selected') : '', n, cmd: t('cmd' + s.orders[side][g].c),
+      cap: cap.hp > 0 ? t('capOk', { hp: cap.hp }) : t('capDown', { s: Math.ceil(cap.respawn) }),
+    });
+  });
   const html =
-    box(t('hero' + side), heroLines) +
+    box(me.kind === 'captain' ? t('captainTitle', { g: me.group }) : t('hero' + side), heroLines) +
+    box(t('hGroups'), [...groups, t('groupKeys')]) +
     box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
     box(t('hSides'), [
       ...([1, 2] as const).map(sd => {
@@ -75,7 +83,8 @@ function updateBar(s: State) {
   const side = view.mySide, gold = s.gold[side], b = s.barracks[side], ready = barracksReady(b), msg = s.msg[side];
   setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }));
   const btns: [string, string, number, boolean][] = [
-    ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['miner', 'bMiner', UNIT.miner.cost!, ready], ['soldier', 'bSoldier', UNIT.soldier.cost!, ready],
+    ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['miner', 'bMiner', UNIT.miner.cost!, ready],
+    ['soldier', 'bSoldier', UNIT.soldier.cost!, ready], ['archer', 'bArcher', UNIT.archer.cost!, ready],
   ];
   for (const [act, key, cost, usable] of btns) {
     const el = barEls.btn[act];
@@ -95,7 +104,7 @@ function updateBar(s: State) {
 
 function act(name: string) {
   if (play === 'lobby' || ended) return;
-  if (name === 'miner' || name === 'soldier') { send({ t: 'recruit', kind: name }); return; }
+  if (name === 'miner' || name === 'soldier' || name === 'archer') { send({ t: 'recruit', kind: name, g: view.sel }); return; }
   // Đã có nhà lính hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
   if (state.barracks[view.mySide] || state.gold[view.mySide] < CONFIG.barracks.cost) send({ t: 'build', c: -1, r: -1 });
   else view.placing = true;
@@ -199,7 +208,7 @@ function showLobby() {
 
 function startSolo() {
   closeSocket();
-  play = 'solo'; view.mySide = 1; ended = false; view.placing = false; names = [null, null];
+  play = 'solo'; view.mySide = 1; view.sel = 1; ended = false; view.placing = false; names = [null, null];
   state = createState(); sentMove = { dx: 0, dy: 0 };
   lobby.classList.add('hidden'); result.classList.add('hidden');
 }
@@ -226,7 +235,7 @@ async function connect(code: string) {
     } else if (m.t === 'full') lobbyMsg('netFull');
     else if (m.t === 'names') names = m.names;
     else if (m.t === 'start') {
-      play = 'online'; ended = false; view.placing = false;
+      play = 'online'; ended = false; view.placing = false; view.sel = 1;
       state = createState(); sentMove = { dx: 0, dy: 0 };
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
@@ -297,19 +306,32 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
   if (play === 'lobby' || ended) return;
+  if (e.code === 'Space') e.preventDefault();          // không cuộn trang
   keys.add(e.code);
   pushMove();
   if (e.repeat) return;
-  if (e.code === 'KeyF') act('barracks');
-  else if (e.code === 'KeyG') act('miner');
-  else if (e.code === 'KeyH') act('soldier');
-  else if (e.code === 'Escape') view.placing = false;
-  else if (play === 'solo') {                          // phím thử chỉ có khi chơi một mình
+  if (e.shiftKey) {
+    if (play !== 'solo') return;                       // phím thử (Shift + …) chỉ có khi chơi một mình
     if (e.code === 'KeyR') startSolo();
     else if (e.code === 'KeyB') send({ t: 'dev', k: 'line' });
     else if (e.code === 'KeyC' && view.hover >= 0) send({ t: 'dev', k: 'land', cell: view.hover });
     else if (e.code === 'KeyX' && view.hover >= 0) send({ t: 'dev', k: 'soldier', cell: view.hover });
+    return;
   }
+  if (e.code === 'KeyF') act('barracks');
+  else if (e.code === 'KeyG') act('miner');
+  else if (e.code === 'KeyH') act('soldier');
+  else if (e.code === 'KeyV') act('archer');
+  else if (e.code === 'Digit1' || e.code === 'Digit2') { const g = e.code === 'Digit1' ? 1 : 2; view.sel = view.sel === g ? 3 : g; }
+  else if (e.code === 'KeyZ') {                        // Tiến tới ô dưới chuột, chuột ngoài bản đồ thì tới nhà địch
+    const h = houseOf(state, other(view.mySide));
+    const cell = view.hover >= 0 ? view.hover : idx(view.mySide === 1 ? h.x - 1 : h.x + h.w, h.y + 3);
+    send({ t: 'order', c: 'advance', g: view.sel, cell });
+  }
+  else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
+  else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
+  else if (e.code === 'Space') send({ t: 'switch' });
+  else if (e.code === 'Escape') view.placing = false;
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
@@ -321,13 +343,13 @@ canvas.addEventListener('mouseleave', () => { view.hover = -1; });
 canvas.addEventListener('mousedown', e => {
   if (e.button !== 0 || !view.placing || view.hover < 0 || ended) return;
   const c = colOf(view.hover) - 1, r = rowOf(view.hover) - 1;
+  if (canPlaceBarracks(state, view.mySide, c, r)) view.placing = false;   // kiểm trước khi gửi: chơi một mình thì lệnh chạy ngay
   send({ t: 'build', c, r });
-  if (canPlaceBarracks(state, view.mySide, c, r)) view.placing = false;
 });
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (view.placing) { view.placing = false; return; }
-  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', cell: view.hover });
+  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: view.hover });
 });
 
 // ===== Vòng lặp =====
