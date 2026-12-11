@@ -193,4 +193,4 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 
 ### Phím xây và tuyển · 12/12/2026
 
-**Người tạo game chốt 11/12/2026:** giữ **B** + số nhà để xây: B+1 Lán thợ, B+2 Nhà lính. Giữ **T** + số nhà để tuyển: T+1 thợ mỏ. T+2 rồi bấm thêm 1, 2 hoặc 3 để chọn Lính mở đất, Lính khiên hoặc Cung thủ (Esc để hủy). Bấm số không kèm B hay T thì vẫn chọn nhóm quân. Bỏ các phím cũ F, G, H, V. Phím thử Shift+B vẫn giữ. Danh sách nhà và quân nằm ở `BUILD_KEYS` và `BARRACKS_UNITS` trong `web/frontend/src/main.ts`.
+**Người tạo game chốt 11/12/2026:** giữ **B** + số nhà để xây: B+1 Lán thợ, B+2 Nhà lính. Giữ **T** + số nhà để tuyển: T+1 thợ mỏ. T+2 rồi bấm thêm 1, 2 hoặc 3 để chọn Lính mở đất, Lính khiên hoặc Cung thủ (Esc để hủy). Có thể giữ phím, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây (`CHORD_MS`). Thanh dưới nhắc số cần bấm. Bấm số không kèm B hay T thì vẫn chọn nhóm quân. Bỏ các phím cũ F, G, H, V. Phím thử Shift+B vẫn giữ. Danh sách nhà và quân nằm ở `BUILD_KEYS` và `BARRACKS_UNITS` trong `web/frontend/src/main.ts`.

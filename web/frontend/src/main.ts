@@ -24,7 +24,11 @@ let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
 const BUILD_KEYS = ['hut', 'barracks'];                    // B+1, B+2
 const BARRACKS_UNITS = ['pioneer', 'soldier', 'archer'];   // T+2 rồi 1, 2, 3
-let pickUnit = false;                                      // đã bấm T+2, chờ số chọn quân
+// Giữ B/T rồi bấm số, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây. 'T2': đã chọn nhà lính, chờ số chọn quân.
+let chord: '' | 'B' | 'T' | 'T2' = '', chordAt = 0;
+const CHORD_MS = 2000;
+const setChord = (c: typeof chord) => { chord = c; chordAt = performance.now(); };
+const chordOn = (c: typeof chord) => chord === c && performance.now() - chordAt < CHORD_MS;
 let sentMove = { dx: 0, dy: 0 };
 
 function send(cmd: ClientMsg) {
@@ -109,7 +113,7 @@ function updateBar(s: State) {
   const net = play !== 'online' || ended ? ''
     : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
     : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
-  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : t(pickUnit ? 'pickUnit' : view.placing ? 'placeHint' : 'hint')));
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : t(chordOn('T2') ? 'pickUnit' : chordOn('B') ? 'pickBuild' : chordOn('T') ? 'pickWorks' : view.placing ? 'placeHint' : 'hint')));
   barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
@@ -358,9 +362,10 @@ addEventListener('keydown', e => {
   }
   // Người tạo game chốt 11/12/2026: giữ B + số nhà để xây; giữ T + số nhà để tuyển, nhà lính cần thêm một số chọn quân.
   const n = /^Digit[1-9]$/.test(e.code) ? Number(e.code[5]) : 0;
-  if (n && pickUnit) { pickUnit = false; const u = BARRACKS_UNITS[n - 1]; if (u) act(u); }
-  else if (n && keys.has('KeyB')) { const w = BUILD_KEYS[n - 1]; if (w) act(w); }
-  else if (n && keys.has('KeyT')) { if (n === 1) act('miner'); else if (n === 2) pickUnit = true; }
+  if (e.code === 'KeyB' || e.code === 'KeyT') setChord(e.code === 'KeyB' ? 'B' : 'T');
+  else if (n && chordOn('T2')) { setChord(''); const u = BARRACKS_UNITS[n - 1]; if (u) act(u); }
+  else if (n && (keys.has('KeyB') || chordOn('B'))) { setChord(''); const w = BUILD_KEYS[n - 1]; if (w) act(w); }
+  else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('miner'); }
   else if (n === 1 || n === 2) view.sel = view.sel === n ? 3 : n;
   else if (e.code === 'KeyZ') {                        // Tiến tới ô dưới chuột, chuột ngoài bản đồ thì tới nhà địch
     const h = houseOf(state, other(view.mySide));
@@ -369,7 +374,7 @@ addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
   else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
-  else if (e.code === 'Escape') { view.placing = ''; pickUnit = false; }
+  else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
