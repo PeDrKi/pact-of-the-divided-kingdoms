@@ -216,3 +216,11 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 - **Cây nâng cấp** (`TECH`) chỉ tốn Tri thức, xong ngay, **chỉ áp dụng cho quân tuyển sau khi nâng** (mỗi quân nhớ `tech` lúc tuyển; `statOf(u)` tính chỉ số thật): Khiên sắt 40, Rèn giáp 100 (cần Khiên sắt, cấp 2), Cung dài 50, Tên sắt 90 (cần Cung dài, cấp 2), Ngựa chiến 60 (cấp 2), Phi nước đại 90 (cần Ngựa chiến), Cuốc tốt 50 (thợ mỏ +25% vàng), Cờ hiệu 50 (lính mở đất chiếm nhanh hơn 25%), Đạn đá nặng 120 (cấp 3).
 - **Giao diện:** thẻ "Vương quốc" trên bảng trên cùng (phím **K**), bấm chuột để nâng cấp. Phím tuyển T+2 rồi 4 lính giáo, 5 kỵ binh, 6 máy phá thành; thêm ba nút ở thanh dưới.
 - **Bot:** Dễ chỉ lên cấp 2, không mua nâng cấp; Vừa và Khó lên cấp 3 và mua nâng cấp. Bot chỉ để dành nâng nhà khi đã có ít nhất 3 quân; quân đánh tuyển lần lượt theo cấp (`MIX` trong `shared/bot.ts`).
+
+### Nhà dân, giới hạn quân, thư viện và học sĩ · 12/12/2026
+
+**Người tạo game chốt 11/12/2026** (chọn kiểu giới hạn quân). PROTOCOL lên 7: phải deploy Cloudflare trước khi gộp.
+- **Nhà dân (B+1)** thay Lán thợ: 30 vàng, xây 4 giây, 2×2 ô, máu 50; mỗi nhà xây xong +5 chỗ dân, tối đa 6 nhà (`CONFIG.hut`). Nhà không tự sinh dân. Thợ mỏ (25 vàng, 3 giây) ra từ nhà dân rảnh nhất, gần mỏ nhất. `s.huts[side]` giờ là mảng.
+- **Giới hạn quân:** mỗi thợ mỏ, lính, học sĩ chiếm 1 chỗ, kể cả quân đang chờ trong hàng; vua không tính. Hết chỗ thì báo "Hết chỗ ở". `popCap`, `popUsed` trong core.ts. Nhà bị phá chỉ mất chỗ, quân không chết.
+- **Thư viện (B+3):** 80 vàng, xây 8 giây, 3×3 ô, máu 60, mỗi phe 1 cái. **Học sĩ (T+3):** 30 vàng, 4 giây, chiếm 1 chỗ dân, ở trong thư viện (chỉ là số `s.scholars`), mỗi người +0,25 Tri thức/giây, tối đa bằng cấp vương quốc. Thư viện bị phá thì mất hết học sĩ.
+- **Bot:** xây thêm nhà dân khi còn ≤ 1 chỗ; Vừa và Khó xây thư viện khi có 2 quân và nuôi học sĩ theo cấp. Thử bot tự chơi với người chơi đứng yên: Vừa phá nhà khoảng 9 phút, Khó khoảng 8 phút, Dễ chưa phá xong sau 10 phút.

@@ -1,7 +1,7 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, statOf, workshopState,
-  type Side, type State, type Unit, type Works,
+  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, statOf, workshopState, allWorks,
+  type Barracks, type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
 
@@ -157,8 +157,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     ctx.fillStyle = st.kind === 'house' ? COL.side[st.side] : COL[st.kind];
     ctx.fillRect(st.x * k, st.y * k, st.w * k, st.h * k);
   }
-  for (const side of [1, 2] as const) for (const b of [s.barracks[side], s.huts[side]]) {   // nhà lính, lán thợ: mờ khi đang xây
-    if (!b) continue;
+  for (const side of [1, 2] as const) for (const b of allWorks(s, side)) {   // nhà lính, nhà dân, thư viện: mờ khi đang xây
     ctx.globalAlpha = barracksReady(b) ? 1 : 0.45;
     ctx.fillStyle = COL.barracks[side]; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
     ctx.globalAlpha = 1;
@@ -198,8 +197,8 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     if (b.kind !== 'house') {
       ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       label(t(b.kind), x + w / 2, y + h * 0.4, w * 0.9, '#fff');
-      const bk = (b.kind === 'hut' ? s.huts : s.barracks)[b.side];
-      if (bk && !barracksReady(bk)) {
+      const bk = b as Barracks;
+      if (!barracksReady(bk)) {
         ctx.fillStyle = '#20252c'; ctx.fillRect(x + 2, y + h - k * 0.3, w - 4, k * 0.22);
         ctx.fillStyle = COL.gold; ctx.fillRect(x + 2, y + h - k * 0.3, (w - 4) * bk.t / CONFIG[bk.kind].build, k * 0.22);
       }
