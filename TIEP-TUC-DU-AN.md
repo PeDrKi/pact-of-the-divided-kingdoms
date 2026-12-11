@@ -166,3 +166,7 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 **Đã kiểm:** test backend (rớt, vào lại, mã sai, kết nối cũ treo, quá hạn thì thua). Chạy thật trên máy chủ Node và `wrangler dev`: rớt rồi vào lại thì đấu tiếp và nhận lại bản đồ, mã sai bị từ chối. Trên trình duyệt: cắt kết nối thì trang tự vào lại, đối thủ rớt thì hiện dòng đếm ngược.
 
 **Chưa có:** tải lại trang (F5) giữa trận chưa vào lại được, vì mã giữ chỗ chỉ nằm trong bộ nhớ trang. Nếu máy chủ Cloudflare khởi động lại giữa trận (ví dụ lúc triển khai bản mới) thì trận mất, người chơi thấy "Không vào lại được" hoặc "Có bản mới".
+
+### Bản thử trên Cloudflare · 11/12/2026
+
+Đã triển khai lên tài khoản Cloudflare coddblock8@gmail.com: **https://pdk.epuvn.workers.dev** (trang game, API, phòng PvP, database D1 `pdk-db`). Mã database đã ghi vào `web/wrangler.jsonc`. Đã thử trên bản thật: trang và API chạy, tạo được người chơi, hai người vào cùng phòng, rớt mạng rồi vào lại được. Triển khai lại bằng `npm run deploy:cf` trong `web/`. Vercel (chỉ làm tên miền cho trang) chưa làm.
