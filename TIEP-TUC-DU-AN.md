@@ -194,3 +194,16 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 ### Phím xây và tuyển · 12/12/2026
 
 **Người tạo game chốt 11/12/2026:** giữ **B** + số nhà để xây: B+1 Lán thợ, B+2 Nhà lính. Giữ **T** + số nhà để tuyển: T+1 thợ mỏ. T+2 rồi bấm thêm 1, 2 hoặc 3 để chọn Lính mở đất, Lính khiên hoặc Cung thủ (Esc để hủy). Có thể giữ phím, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây (`CHORD_MS`). Thanh dưới nhắc số cần bấm. Bấm số không kèm B hay T thì vẫn chọn nhóm quân. Bỏ các phím cũ F, G, H, V. Phím thử Shift+B vẫn giữ. Danh sách nhà và quân nằm ở `BUILD_KEYS` và `BARRACKS_UNITS` trong `web/frontend/src/main.ts`.
+
+### Gọn thanh dưới · 12/12/2026
+
+Người tạo game thấy thanh thông tin bên dưới vướng. Bảng thông tin (quốc vương, nhóm quân, Xưởng Cổ, điều khiển) giờ ẩn mặc định, bật hoặc tắt bằng phím **I** hoặc nút "Hiện thông tin", trình duyệt nhớ lựa chọn. Lời nhắc chuyển thành nhãn nổi ở đáy bản đồ, không chiếm chỗ ở thanh nút. Nút trên thanh nhỏ lại.
+
+### Bảng trên cùng (hub) · 12/12/2026
+
+Người tạo game yêu cầu: bảng thông tin chuyển lên trên màn hình, ẩn được, có Cài đặt, Thông số, Hàng đợi và danh sách phím tắt. Hàng thẻ **Thông số · Hàng đợi · Phím tắt · Cài đặt** luôn hiện ở trên; bấm thẻ để mở, bấm lại thẻ đang mở hoặc phím **I** để ẩn.
+- Thông số: quốc vương, nhóm quân, Xưởng Cổ, hai phe, trận đấu.
+- Hàng đợi: lán thợ và nhà lính, máu nhà, đang xây %, quân đang tuyển và số giây còn lại, quân đang chờ.
+- Phím tắt: toàn bộ phím (phím thử chỉ hiện ở chế độ Thử luật).
+- Cài đặt: ngôn ngữ, bật/tắt lời nhắc trên bản đồ, mở bảng khi vào trận (mặc định tắt). Lưu trong trình duyệt (`pdk-tab`, `pdk-tips`, `pdk-info`).
+Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi ngắn.

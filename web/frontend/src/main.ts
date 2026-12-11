@@ -52,7 +52,6 @@ function cellStatus(s: State, i: number) {
 let hudHtml = '';
 function updateHud(s: State) {
   const side = view.mySide, me = s.heroes[side], i = cellOf(me.x, me.y), ws = workshopState(s);
-  const box = (h: string, lines: string[]) => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
   const route = !ws.owner ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[ws.owner]!.length }) : t('routeCut');
   const wsLine = `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
   const heroLines = me.hp > 0
@@ -66,7 +65,7 @@ function updateHud(s: State) {
   });
   const html =
     box(t('hero' + side), heroLines) +
-    box(t('hGroups'), [...groups, t('groupKeys')]) +
+    box(t('hGroups'), groups) +
     box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
     box(t('hSides'), [
       ...([1, 2] as const).map(sd => {
@@ -75,15 +74,76 @@ function updateHud(s: State) {
       }),
       t('kRule'),
     ]) +
-    box(t('hKeys'), [t('keys'), play === 'online'
+    box(t('hMatch'), [play === 'online'
       ? t('roomLine', { code: esc(room), me: who(side), side: t('side' + side), opp: who(other(side)) })
-      : bot ? t('botLine', { lv: t(bot.level) }) : t('dev'), t('legend')]);
-  if (html !== hudHtml) hud.innerHTML = hudHtml = html;
+      : bot ? t('botLine', { lv: t(bot.level) }) : t('sandbox'), t('legend')]);
+  const tab = hubTab === 'queue' ? queueHtml(s) : hubTab === 'keys' ? keysHtml() : hubTab === 'settings' ? settingsHtml() : html;
+  for (const b of tabBtns) { setText(b, t('tab_' + b.dataset.tab)); b.classList.toggle('on', hubOpen && b.dataset.tab === hubTab); }
+  setText($('hubToggle').lastElementChild as HTMLElement, t(hubOpen ? 'infoHide' : 'infoShow'));
+  if (tab !== hudHtml) hud.innerHTML = hudHtml = tab;
 }
+
+const box = (h: string, lines: string[], cls = '') => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p class="${cls}">${l || '&nbsp;'}</p>`).join('')}</div>`;
+
+// Hàng đợi của lán thợ và nhà lính: đang xây, đang tuyển gì, còn bao nhiêu chờ.
+function queueHtml(s: State) {
+  const side = view.mySide;
+  return (['hut', 'barracks'] as const).map(kind => {
+    const w = (kind === 'hut' ? s.huts : s.barracks)[side];
+    let lines: string[];
+    if (!w) lines = [t('qNotBuilt', { k: kind === 'hut' ? 'B+1' : 'B+2' })];
+    else if (!barracksReady(w)) lines = [t('qBuild', { w: t(kind).toLowerCase(), p: Math.floor(w.t / CONFIG[kind].build * 100) })];
+    else if (!w.queue.length) lines = [t('qEmpty')];
+    else lines = [
+      doorLinked(s, side, w) ? '' : `<span class="bad">${t('qPaused')}</span>`,
+      ...w.queue.map((q, n) => n ? t('qWait', { n: n + 1, unit: t('u' + q.kind) })
+        : t('qNow', { unit: t('u' + q.kind), s: num(UNIT[q.kind].train! - q.t) })),
+    ].filter(Boolean);
+    return box(t(kind) + ` · ${w ? w.hp : 0}/${CONFIG[kind].hp}`, lines);
+  }).join('');
+}
+
+const keysHtml = () =>
+  box(t('kMoveH'), [t('kMove'), t('kMine')], 'wrap') +
+  box(t('kBuildH'), [t('kBuild'), t('kTrain'), t('kPlace')], 'wrap') +
+  box(t('hGroups'), [t('kGroups'), t('kOrders')], 'wrap') +
+  box(t('kOtherH'), [t('kUi'), bot || play !== 'solo' ? '' : t('dev')], 'wrap');
+
+const settingsHtml = () => {
+  const opt = (k: string, v: string, on: boolean, label: string) => `<button type="button" data-set="${k}:${v}" class="${on ? 'on' : ''}">${label}</button>`;
+  return box(t('sLang'), [opt('lang', 'vi', getLang() === 'vi', 'Tiếng Việt') + opt('lang', 'en', getLang() === 'en', 'English')]) +
+    box(t('sTips'), [opt('tips', '1', showTips, t('on')) + opt('tips', '0', !showTips, t('off'))]) +
+    box(t('sOpen'), [opt('open', '1', openOnStart, t('on')) + opt('open', '0', !openOnStart, t('off'))]);
+};
 
 const bar = $('bar');
 const barEls = { gold: $('gold'), queue: $('queue'), msg: $('msg'), btn: {} as Record<string, HTMLButtonElement> };
-for (const b of bar.querySelectorAll('button')) barEls.btn[b.dataset.act!] = b;
+for (const b of bar.querySelectorAll<HTMLButtonElement>('button[data-act]')) barEls.btn[b.dataset.act!] = b;
+// Bảng trên cùng: các thẻ Thông số, Hàng đợi, Phím tắt, Cài đặt; phím I hoặc nút để ẩn/hiện; nhớ lựa chọn.
+const tabBtns = [...document.querySelectorAll<HTMLButtonElement>('#tabs [data-tab]')];
+let hubTab = localStorage.getItem('pdk-tab') || 'stats';
+let showTips = localStorage.getItem('pdk-tips') !== '0';
+let openOnStart = localStorage.getItem('pdk-info') === '1';
+let hubOpen = openOnStart;
+const toggleInfo = (show = !hubOpen) => {
+  hubOpen = show;
+  hud.classList.toggle('hidden', !show);
+  resize(canvas, stage, view);
+};
+toggleInfo(hubOpen);
+$('hubToggle').addEventListener('click', () => toggleInfo());
+$('tabs').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-tab]');
+  if (!b) return;
+  if (hubOpen && hubTab === b.dataset.tab) { toggleInfo(false); return; }
+  hubTab = b.dataset.tab!; localStorage.setItem('pdk-tab', hubTab); toggleInfo(true);
+});
+hud.addEventListener('click', e => {
+  const [k, v] = ((e.target as HTMLElement).closest<HTMLElement>('[data-set]')?.dataset.set ?? '').split(':');
+  if (k === 'lang') { setLang(v as 'vi' | 'en'); applyLang(); }
+  else if (k === 'tips') { showTips = v === '1'; localStorage.setItem('pdk-tips', v); }
+  else if (k === 'open') { openOnStart = v === '1'; localStorage.setItem('pdk-info', v); }
+});
 const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
 
 function updateBar(s: State) {
@@ -113,7 +173,7 @@ function updateBar(s: State) {
   const net = play !== 'online' || ended ? ''
     : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
     : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
-  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : t(chordOn('T2') ? 'pickUnit' : chordOn('B') ? 'pickBuild' : chordOn('T') ? 'pickWorks' : view.placing ? 'placeHint' : 'hint')));
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars) : (chordOn('T2') ? t('pickUnit') : chordOn('B') ? t('pickBuild') : chordOn('T') ? t('pickWorks') : view.placing ? t('placeHint') : showTips ? t('hint') : '')));
   barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
@@ -126,7 +186,7 @@ function act(name: string) {
   else view.placing = kind;
 }
 bar.addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button');
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
   if (b) act(b.dataset.act!);
 });
 
@@ -230,6 +290,7 @@ function startSolo(level: Level | null = bot?.level ?? null) {
   state = createState(); sentMove = { dx: 0, dy: 0 };
   bot = level ? createBot(state, level) : null;
   lobby.classList.add('hidden'); result.classList.add('hidden');
+  toggleInfo(openOnStart);
 }
 
 async function connect(code: string) {
@@ -264,7 +325,7 @@ function openSocket() {
     else if (m.t === 'away') { if (m.side !== view.mySide) oppAwayUntil = m.s ? performance.now() + m.s * 1000 : 0; }
     else if (m.t === 'start') {
       const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
-      play = 'online'; ended = false; view.placing = ''; if (!back) view.sel = 1;
+      play = 'online'; ended = false; view.placing = ''; if (!back) view.sel = 1; if (!back) toggleInfo(openOnStart);
       state = createState(); sentMove = { dx: 0, dy: 0 };
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
@@ -375,6 +436,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
   else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
   else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
+  else if (e.code === 'KeyI') toggleInfo();
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
