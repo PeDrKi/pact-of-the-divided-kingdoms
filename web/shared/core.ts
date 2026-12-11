@@ -31,6 +31,7 @@ export interface State {
   units: Unit[]; heroes: PerSide<Unit>; buildings: Building[]; barracks: PerSide<Barracks | null>;
   moves: PerSide<Move>; knowledge: PerSide<number>; gold: PerSide<number>; msg: PerSide<Msg | null>;
   orders: PerSide<{ 1: Order; 2: Order }>; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
+  goldMult: PerSide<number>;   // độ khó khi đấu bot; PvP luôn là 1
   nextId: number; ownerVer: number; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
 }
 
@@ -119,7 +120,7 @@ export function createState(): State {
     units: [], heroes: {} as PerSide<Unit>, buildings: [], barracks: { 1: null, 2: null },
     moves: { 1: { dx: 0, dy: 0 }, 2: { dx: 0, dy: 0 } },
     knowledge: { 1: 0, 2: 0 }, gold: { 1: CONFIG.startGold, 2: CONFIG.startGold }, msg: { 1: null, 2: null },
-    houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false },
+    houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false }, goldMult: { 1: 1, 2: 1 },
     orders: { 1: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } }, 2: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } } },
     nextId: 1, ownerVer: 0, time: 0, winner: 0, forfeit: false, dirty: true,
   };
@@ -224,7 +225,7 @@ export function knowledgeRate(s: State, side: Side) {
 }
 
 export function goldRate(s: State, side: Side) {
-  return CONFIG.baseGold + CONFIG.minerGold * s.units.filter(u => u.side === side && u.mining).length;   // đồn trú: thợ mỏ không đào
+  return s.goldMult[side] * (CONFIG.baseGold + CONFIG.minerGold * s.units.filter(u => u.side === side && u.mining).length);   // đồn trú: thợ mỏ không đào
 }
 
 // ===== Di chuyển =====

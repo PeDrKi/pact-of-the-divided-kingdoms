@@ -169,3 +169,14 @@ Lời chào của máy chủ kèm một mã giữ chỗ riêng cho mỗi ngườ
 ### Bản thử trên Cloudflare · 11/12/2026
 
 Đã triển khai lên tài khoản Cloudflare coddblock8@gmail.com: **https://pdk.epuvn.workers.dev** (trang game, API, phòng PvP, database D1 `pdk-db`). Mã database đã ghi vào `web/wrangler.jsonc`. Đã thử trên bản thật: trang và API chạy, tạo được người chơi, hai người vào cùng phòng, rớt mạng rồi vào lại được. Triển khai lại bằng `npm run deploy:cf` trong `web/`. Vercel (chỉ làm tên miền cho trang) chưa làm.
+
+### Chơi một mình đấu bot · 12/12/2026
+
+**Người tạo game chốt 11/12/2026:** chơi một mình là đấu bot, không có boss. Nhà chính hết máu là thua. Xưởng Cổ giữ như GDD (chỉ thêm Tri thức), chờ tới lúc làm lên đời.
+
+- Sảnh có ba nút **Dễ / Vừa / Khó**. Bot nhận 0,7 / 1 / 1,3 lần vàng so với người chơi, các đợt đánh cách nhau 120 / 90 / 70 giây. Số nằm ở `LEVELS` trong `web/shared/bot.ts`.
+- Bot điều khiển phe Stoneford chỉ qua `applyInput`, đúng luật và giá như người chơi. Quốc vương chiếm hàng cổng tới Xưởng Cổ, rồi cắt tuyến của người chơi, không có tuyến để cắt thì lấn dần sang phía nhà địch. Kinh tế: xây nhà lính khi đủ vàng, tuyển đủ 3 thợ mỏ, rồi hai lính khiên một cung thủ. Tới giờ và đủ quân (đợt thứ n cần ít nhất n + 1 quân) thì cả đội Tiến tới nhà người chơi. Trong lúc đợt đang đi, bot để dành vàng cho đợt sau. Nhà bị đánh khi không có đợt nào đang đi thì Đồn trú.
+- Nút **Thử luật** giữ chế độ một mình cũ: không có bot, có phím thử Shift+C/X/B. Khi đấu bot, phím thử bị tắt, chỉ còn Shift+R chơi lại. Màn kết thúc có nút Chơi lại và Về sảnh.
+- Tự kiểm tra (`botTest`): bot xây, tuyển, chiếm cổng và thắng người chơi đứng yên sau khoảng 4,5 phút ở mức Vừa.
+- Bot chỉ chạy trong trình duyệt, máy chủ PvP không đổi, nên không cần deploy lại Cloudflare.
+- Còn chờ người thật chơi thử để cân độ khó.

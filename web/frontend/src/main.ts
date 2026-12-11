@@ -4,6 +4,7 @@ import {
   createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
   type Side, type State,
 } from '../../shared/core.ts';
+import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
@@ -18,12 +19,13 @@ let state: State = createState();   // chơi một mình: trạng thái thật; 
 let room = '', ws: WebSocket | null = null, ended = false, lostKey = 'netLost';
 let seat = '', dropAt = 0, oppAwayUntil = 0;   // rớt mạng: thời điểm mất kết nối; đối thủ rớt: hạn chờ (performance.now)
 let names: [string | null, string | null] = [null, null];
+let bot: Bot | null = null;          // chơi một mình: có bot là đấu thật, không có là thử luật
 let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
 let sentMove = { dx: 0, dy: 0 };
 
 function send(cmd: ClientMsg) {
-  if (play === 'solo') applyInput(state, view.mySide, cmd, true);
+  if (play === 'solo') applyInput(state, view.mySide, cmd, !bot);
   else if (play === 'online' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
 }
 
@@ -68,7 +70,7 @@ function updateHud(s: State) {
     ]) +
     box(t('hKeys'), [t('keys'), play === 'online'
       ? t('roomLine', { code: esc(room), me: who(side), side: t('side' + side), opp: who(other(side)) })
-      : t('dev'), t('legend')]);
+      : bot ? t('botLine', { lv: t(bot.level) }) : t('dev'), t('legend')]);
   if (html !== hudHtml) hud.innerHTML = hudHtml = html;
 }
 
@@ -128,6 +130,8 @@ function renderLobby() {
   setText($('bCreate'), t('bCreate'));
   setText($('bJoin'), t('bJoin'));
   setText($('bSolo'), t('bSolo'));
+  setText($('lBot'), t('lBot'));
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-level]')) setText(b, t(b.dataset.level!));
   setText($('bName'), t('bName'));
   setText($('lKeys'), t('lKeys'));
   setText($('lBoardTitle'), t('boardTitle'));
@@ -208,10 +212,11 @@ function showLobby() {
   void refreshLobbyData();
 }
 
-function startSolo() {
+function startSolo(level: Level | null = bot?.level ?? null) {
   closeSocket();
   play = 'solo'; view.mySide = 1; view.sel = 1; ended = false; view.placing = false; names = [null, null];
   state = createState(); sentMove = { dx: 0, dy: 0 };
+  bot = level ? createBot(state, level) : null;
   lobby.classList.add('hidden'); result.classList.add('hidden');
 }
 
@@ -278,7 +283,7 @@ function showResult(lost = false) {
   const s = state;
   let title: string, sub = '';
   if (lost || !s.winner) title = t(lostKey);
-  else if (play === 'online') {
+  else if (play === 'online' || bot) {
     title = s.winner === view.mySide ? t('youWin') : t('youLose');
     sub = s.forfeit ? t('oppLeft') : t('houseFell', { side: t('side' + other(s.winner)) });
   } else {
@@ -288,10 +293,13 @@ function showResult(lost = false) {
   setText($('rTitle'), title);
   setText($('rSub'), sub);
   setText($('bBack'), t(play === 'solo' ? 'bAgain' : 'bBack'));
+  setText($('bLobby'), t('bBack'));
+  $('bLobby').classList.toggle('hidden', play !== 'solo');
   result.classList.remove('hidden');
 }
 
-$('bSolo').addEventListener('click', startSolo);
+$('bSolo').addEventListener('click', () => startSolo(null));
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-level]')) b.addEventListener('click', () => startSolo(b.dataset.level as Level));
 $('bCreate').addEventListener('click', () => {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   void connect(Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''));
@@ -301,6 +309,7 @@ codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') void connect
 $('bName').addEventListener('click', () => void saveName());
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') void saveName(); });
 $('bBack').addEventListener('click', () => (play === 'solo' ? startSolo() : showLobby()));
+$('bLobby').addEventListener('click', showLobby);
 
 function applyLang() {
   document.documentElement.lang = getLang();
@@ -331,8 +340,9 @@ addEventListener('keydown', e => {
   pushMove();
   if (e.repeat) return;
   if (e.shiftKey) {
-    if (play !== 'solo') return;                       // phím thử (Shift + …) chỉ có khi chơi một mình
+    if (play !== 'solo') return;
     if (e.code === 'KeyR') startSolo();
+    if (bot) return;                                   // phím thử chỉ có ở chế độ thử luật
     else if (e.code === 'KeyB') send({ t: 'dev', k: 'line' });
     else if (e.code === 'KeyC' && view.hover >= 0) send({ t: 'dev', k: 'land', cell: view.hover });
     else if (e.code === 'KeyX' && view.hover >= 0) send({ t: 'dev', k: 'soldier', cell: view.hover });
@@ -377,6 +387,7 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);   // rời tab thì không nhảy cóc
   last = now;
   if (play === 'solo' && !ended) {
+    if (bot) botTick(state, bot, dt);
     step(state, dt);
     if (state.winner) showResult();
   }
