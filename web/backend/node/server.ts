@@ -17,6 +17,8 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? '0.0.0.0';
 const DIST = path.resolve(process.env.STATIC_DIR ?? path.join(ROOT, 'frontend/dist'));
 const DB_FILE = process.env.DB_FILE ?? path.join(ROOT, 'data/pdk.sqlite');
+// Sau proxy (Render, Railway, nginx…) đặt TRUST_PROXY=1 để lấy địa chỉ người chơi từ X-Forwarded-For.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const sql = nodeSql(openDb(DB_FILE, path.join(ROOT, 'backend/migrations')));
 
 const MIME: Record<string, string> = {
@@ -58,7 +60,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (!url.pathname.startsWith('/api/')) return serveStatic(url.pathname, res);
   try {
-    const out = await handleApi(await toRequest(req), sql);
+    const fwd = TRUST_PROXY ? String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() : '';
+    const out = await handleApi(await toRequest(req), sql, fwd || req.socket.remoteAddress || '');
     res.writeHead(out.status, Object.fromEntries(out.headers));
     res.end(Buffer.from(await out.arrayBuffer()));
   } catch {

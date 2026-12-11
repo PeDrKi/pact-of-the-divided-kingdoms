@@ -176,8 +176,8 @@ async function saveName(): Promise<boolean> {
     saveProfile(profile);
     await refreshLobbyData();
     return true;
-  } catch {
-    lobbyMsg('netFail');
+  } catch (e) {
+    lobbyMsg(e instanceof ApiError && e.status === 429 ? 'netTooMany' : 'netFail');
     return false;
   }
 }

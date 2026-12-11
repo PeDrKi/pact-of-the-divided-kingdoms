@@ -4,19 +4,19 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { test } from 'node:test';
 import { handleApi } from '../backend/api.ts';
-import { leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
+import { SIGNUP_LIMIT, ipKey, leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
 import { nodeSql, openDb } from '../backend/node/sql.ts';
 import { GameRoom, TICK_MS, type Conn } from '../backend/room.ts';
 import { PROTOCOL, type MatchRecord, type PlayerCreated } from '../shared/protocol.ts';
 
 const MIGRATIONS = path.join(import.meta.dirname, '../backend/migrations');
 const fresh = () => nodeSql(openDb(':memory:', MIGRATIONS));
-const call = (sql: ReturnType<typeof fresh>, method: string, url: string, body?: unknown, token?: string) =>
+const call = (sql: ReturnType<typeof fresh>, method: string, url: string, body?: unknown, token?: string, ip = '') =>
   handleApi(new Request('http://x' + url, {
     method,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
-  }), sql);
+  }), sql, ip);
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 test('API người chơi: tạo, xác thực, đổi tên, kiểm tra dữ liệu vào', async () => {
@@ -104,4 +104,24 @@ test('Phòng PvP: hai người vào, người thứ ba bị từ chối, thoát 
   assert.equal(room.s!.winner, 1);
   assert.deepEqual(saved.map(m => [m.p1, m.p2, m.winner, m.reason]), [[pa.id, null, 1, 'forfeit']]);
   assert.deepEqual(await leaderboard(sql), [{ name: 'Alden', wins: 1, games: 1 }]);
+});
+
+test('Giới hạn tạo người chơi theo địa chỉ mạng', async () => {
+  assert.equal(ipKey('::ffff:10.0.0.7'), '10.0.0.7');
+  assert.equal(ipKey('2001:db8:1:2:aaaa::1'), '8193:3512:1:2::/64');
+  assert.equal(ipKey('2001:DB8:1:2:ffff:ffff:ffff:ffff'), ipKey('2001:db8:1:2::9'), 'cùng dải /64 là một');
+  assert.notEqual(ipKey('2001:db8:1:3::1'), ipKey('2001:db8:1:2::1'));
+  assert.equal(ipKey('::1'), '0:0:0:0::/64');
+
+  const sql = fresh(), post = (ip: string) => call(sql, 'POST', '/api/players', { name: 'Lan' }, undefined, ip);
+  for (let i = 0; i < SIGNUP_LIMIT.count; i++) assert.equal((await post('1.2.3.4')).status, 201);
+  const over = await post('1.2.3.4');
+  assert.equal(over.status, 429);
+  assert.deepEqual(await over.json(), { error: 'too_many_players' });
+  assert.equal((await post('5.6.7.8')).status, 201, 'địa chỉ khác vẫn tạo được');
+  const raw = await sql.all<{ ip_hash: string }>('SELECT ip_hash FROM players');
+  assert.ok(raw.every(r => /^[0-9a-f]{64}$/.test(r.ip_hash)), 'chỉ lưu bản băm, không lưu IP gốc');
+
+  await sql.run('UPDATE players SET created_at = created_at - ?', [SIGNUP_LIMIT.windowMs]);
+  assert.equal((await post('1.2.3.4')).status, 201, 'hết khoảng thời gian thì tạo lại được');
 });

@@ -49,7 +49,8 @@ npm ci && npm run build
 PORT=8787 DB_FILE=./data/pdk.sqlite npm run server
 ```
 
-- Biến môi trường: `PORT` (mặc định 8787), `HOST` (mặc định 0.0.0.0), `DB_FILE` (tệp SQLite), `STATIC_DIR` (thư mục trang, mặc định `frontend/dist`).
+- Biến môi trường: `PORT` (mặc định 8787), `HOST` (mặc định 0.0.0.0), `DB_FILE` (tệp SQLite), `STATIC_DIR` (thư mục trang, mặc định `frontend/dist`), `TRUST_PROXY`.
+- Chạy sau proxy (Render, Railway, nginx…) thì đặt `TRUST_PROXY=1` để máy chủ lấy địa chỉ người chơi từ header `X-Forwarded-For`. Không đặt thì mọi người chơi trông như cùng một địa chỉ (của proxy) và chung một giới hạn tạo người chơi. Chạy thẳng ra mạng thì đừng đặt, vì khi đó người chơi tự ghi được header này.
 - Trong mạng LAN, người kia mở `http://<IP máy bạn>:8787`.
 - Database là một tệp, nên nơi chạy phải có ổ đĩa giữ được dữ liệu. Gói miễn phí của Render không có ổ đĩa, nên mỗi lần khởi động lại sẽ mất bảng xếp hạng. Dùng VPS, máy riêng, hoặc thêm một lớp database từ xa (xem phần cuối).
 
@@ -76,6 +77,7 @@ Rồi đưa thư mục `frontend/dist` lên nơi phục vụ trang tĩnh. API ch
 
 - `players`: tên, bản băm SHA-256 của mã bí mật (mã gốc chỉ nằm trong trình duyệt người chơi), thời điểm tạo.
 - `matches`: phòng, hai người chơi (khách thì để trống), bên thắng, lý do (`house` là phá nhà, `forfeit` là đối thủ thoát), thời lượng.
+- `players.ip_hash` (thêm ở `0002`): bản băm địa chỉ mạng lúc tạo người chơi, IPv6 tính theo dải /64. Mỗi địa chỉ tạo tối đa `SIGNUP_LIMIT` người chơi (trong `backend/db.ts`), vượt thì API trả 429.
 - API: `POST /api/players`, `GET`/`PATCH /api/me` (header `Authorization: Bearer <mã>`), `GET /api/leaderboard`, `GET /api/health`.
 - Thêm bảng hoặc cột: tạo `backend/migrations/0002_….sql`. Node tự chạy tệp mới khi khởi động. Cloudflare chạy bằng `npm run deploy:cf`.
 - Muốn dùng database khác (Postgres, libSQL/Turso…): viết thêm một đối tượng `Sql` gồm ba hàm `run`/`all`/`first`, như `backend/node/sql.ts`. Riêng Postgres phải đổi dấu `?` trong câu SQL thành `$1, $2…`.

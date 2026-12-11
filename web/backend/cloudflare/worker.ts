@@ -41,7 +41,7 @@ const upgradeResponse = (client: CfWebSocket) => new Response(null, { status: 10
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (url.pathname.startsWith('/api/')) return handleApi(req, d1Sql(env.DB));
+    if (url.pathname.startsWith('/api/')) return handleApi(req, d1Sql(env.DB), req.headers.get('CF-Connecting-IP') ?? '');
     if (url.pathname === '/ws') {
       const code = (url.searchParams.get('room') ?? '').toUpperCase();
       if (!ROOM_CODE.test(code)) return new Response('Mã phòng không hợp lệ', { status: 400 });

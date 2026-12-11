@@ -125,3 +125,11 @@ Trang chơi thử trên claude.ai chỉ còn chế độ một mình.
 ### Kiểm tra phiên bản · 11/12/2026
 
 Trình duyệt gửi số phiên bản giao thức (`PROTOCOL` trong `web/shared/protocol.ts`, hiện là 1) khi mở kết nối phòng, máy chủ ghi số của mình vào lời chào. Lệch số thì máy chủ từ chối trước khi xếp phe, và sảnh hiện "Có bản mới, hãy tải lại trang". Chạy đúng cả Cloudflare lẫn Node vì phần kiểm nằm ở `GameRoom.admit` trong lõi phòng. **Quy ước:** tăng `PROTOCOL` mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong `core.ts`.
+
+### Giới hạn tạo người chơi theo địa chỉ mạng · 11/12/2026
+
+Mỗi địa chỉ mạng chỉ tạo được một số người chơi trong một khoảng thời gian, vượt thì API trả 429 và sảnh báo "đã tạo quá nhiều người chơi, hãy thử lại sau hoặc chơi với tư cách khách". Đổi tên không bị tính. Database chỉ lưu bản băm địa chỉ (cột `ip_hash`, migration `0002_player_ip.sql`). IPv6 tính theo cả dải /64. Cloudflare lấy địa chỉ từ `CF-Connecting-IP`. Node lấy từ kết nối, hoặc từ `X-Forwarded-For` khi đặt `TRUST_PROXY=1` (chạy sau proxy). Đã thử thật trên `wrangler dev` và máy chủ Node.
+
+**Chờ bạn chốt:** con số giới hạn. Đang dùng số tạm **5 người chơi mỗi 24 giờ** (`SIGNUP_LIMIT` trong `web/backend/db.ts`).
+
+**Giới hạn đã biết:** bản băm IPv4 không có khóa bí mật nên ai lấy được database vẫn dò ngược ra được IP. Hai yêu cầu tạo cùng lúc có thể vượt mức một người.
