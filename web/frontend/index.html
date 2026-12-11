@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Pact of the Divided Kingdoms · Bản thử PvP</title>
+<meta name="claude:search" content="Bản chơi thử game chiến thuật thời gian thực 2D nhìn từ trên xuống, song ngữ Việt–Anh, có chơi một mình, PvP online qua mã phòng và bảng xếp hạng. Mỗi người điều khiển một quốc vương bằng WASD, chiếm ô trên lưới 96 × 48, nối tuyến tiếp tế tới Xưởng Cổ, xây nhà lính bằng vàng, tuyển thợ mỏ và lính khiên cận chiến, phá nhà chính đối phương để thắng. Hình khối màu trên lưới ô vuông trắng. Top-down RTS territory capture prototype, grayboxing, multiplayer.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: flex; flex-direction: column; overflow: hidden;
+    background: #e9ecf0; color: #1d2530;
+    font: 13px/1.45 system-ui, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  }
+  #stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px; }
+  canvas { display: block; background: #fff; box-shadow: 0 0 0 1px #20252c; }
+  #hud {
+    flex: none; display: grid; grid-template-columns: 1fr 1fr 1.15fr 1.4fr; gap: 0 18px;
+    padding: 6px 12px 8px; background: #fff; border-top: 1px solid #c6ccd5;
+  }
+  @media (max-width: 900px) { #hud { grid-template-columns: 1fr 1fr; } }
+  .box h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #5b6573; }
+  .box p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ok { color: #8a6d00; font-weight: 600; }
+  .bad { color: #b3141c; font-weight: 600; }
+  kbd { display: inline-block; min-width: 1.5em; padding: 0 4px; border: 1px solid #b7bec8; border-bottom-width: 2px; border-radius: 4px; background: #f6f7f9; font: 600 11px/1.5 ui-monospace, Consolas, monospace; text-align: center; }
+  #bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f6f7f9; border-top: 1px solid #c6ccd5; white-space: nowrap; overflow: hidden; }
+  button { font: 600 13px/1 system-ui, "Segoe UI", sans-serif; padding: 6px 10px; border: 1px solid #9aa4b2; border-radius: 6px; background: #fff; color: #1d2530; cursor: pointer; }
+  button:hover { border-color: #1658eb; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #1658eb; outline-offset: 1px; }
+  #bar button { padding: 5px 10px 5px 6px; }
+  #bar button.off { opacity: .5; }
+  #gold { font-weight: 700; color: #6b5300; min-width: 150px; }
+  #queue { color: #3d4652; }
+  #msg { margin-left: auto; color: #5b6573; overflow: hidden; text-overflow: ellipsis; }
+  #msg.bad { color: #b3141c; }
+  #warn { display: none; padding: 4px 12px; background: #b3141c; color: #fff; font-weight: 600; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(233,236,240,.88); z-index: 5; overflow: auto; }
+  .overlay.hidden { display: none; }
+  .card { width: min(460px, calc(100vw - 32px)); margin: auto; padding: 22px 24px; background: #fff; border: 1px solid #c6ccd5; border-radius: 10px; box-shadow: 0 8px 30px rgba(20,30,50,.12); display: grid; gap: 10px; }
+  .card h1 { margin: 0; font-size: 22px; line-height: 1.15; }
+  .card h2 { margin: 4px 0 0; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #5b6573; }
+  .card p { margin: 0; color: #3d4652; }
+  .card .big { font: 700 30px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .12em; color: #1658eb; }
+  .card .row { display: flex; gap: 8px; }
+  .card input { flex: 1; min-width: 0; font: 600 16px/1 system-ui, "Segoe UI", sans-serif; padding: 8px 10px; border: 1px solid #9aa4b2; border-radius: 6px; }
+  .card #code { font-family: ui-monospace, Consolas, monospace; text-transform: uppercase; letter-spacing: .1em; }
+  .card button { padding: 10px 12px; font-size: 14px; }
+  .card button.main { background: #1658eb; border-color: #1658eb; color: #fff; }
+  .card .small { font-size: 12px; color: #5b6573; }
+  #lBoard { margin: 0; padding: 0 0 0 1.6em; display: grid; gap: 2px; }
+  #lBoard li span:last-child { float: right; color: #5b6573; font-variant-numeric: tabular-nums; }
+  #lBoard li.empty { list-style: none; margin-left: -1.6em; color: #5b6573; }
+</style>
+</head>
+<body>
+<div id="warn"></div>
+<div id="stage"><canvas id="map" aria-label="Bản đồ"></canvas></div>
+<div id="bar">
+  <span id="gold"></span>
+  <button type="button" data-act="barracks"><kbd>F</kbd> <span></span></button>
+  <button type="button" data-act="miner"><kbd>G</kbd> <span></span></button>
+  <button type="button" data-act="soldier"><kbd>H</kbd> <span></span></button>
+  <span id="queue"></span>
+  <span id="msg"></span>
+</div>
+<div id="hud"></div>
+
+<div id="lobby" class="overlay">
+  <div class="card">
+    <h1>Pact of the Divided Kingdoms</h1>
+    <p id="lSub"></p>
+    <div class="row"><input id="name" maxlength="20" autocomplete="nickname" spellcheck="false"><button type="button" id="bName"></button></div>
+    <p class="small" id="lMe"></p>
+    <button type="button" id="bCreate" class="main"></button>
+    <div class="row"><input id="code" maxlength="8" autocomplete="off" spellcheck="false"><button type="button" id="bJoin"></button></div>
+    <button type="button" id="bSolo"></button>
+    <p id="lMsg" role="status"></p>
+    <h2 id="lBoardTitle"></h2>
+    <ol id="lBoard"></ol>
+    <p class="small" id="lKeys"></p>
+  </div>
+</div>
+<div id="result" class="overlay hidden">
+  <div class="card">
+    <h1 id="rTitle"></h1>
+    <p id="rSub"></p>
+    <button type="button" id="bBack" class="main"></button>
+  </div>
+</div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

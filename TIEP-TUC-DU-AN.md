@@ -1,0 +1,123 @@
+# Tiếp tục dự án Pact of the Divided Kingdoms
+
+Mở BAT-DAU.md và bản đồ blockout trước. Tài liệu này là kế hoạch đề xuất. Các câu ở bảng cuối đang chờ người tạo game quyết định.
+
+## Việc cần làm theo thứ tự
+
+- [x] **1. Dựng bản đồ web bằng hình khối.** Kiểm tra repo PeDrKi/pact-of-the-divided-kingdoms, dùng cấu trúc hiện có nếu đã có mã. Tạo lưới 96 × 48 ô từ dữ liệu, chia 24/48/24 cột. Đặt hai nhà, hai mỏ, Xưởng Cổ và đánh dấu ô kiểm soát. Kiểm tra ô vẫn vuông khi đổi kích thước cửa sổ.
+- [x] **2. Điều khiển quốc vương.** Vẽ Alden bằng một khối dễ nhận ra. Kiểm tra WASD, biên bản đồ, va chạm công trình và chọn đúng ô theo điểm tiếp đất.
+- [x] **3. Kiểm chứng chiếm đất và tiếp tế.** Thử chiếm ô trong 4 giây, tranh chấp, cắt đường về nhà và nối lại. Hiển thị màu chủ, tiến độ, ô mất kết nối và trạng thái Xưởng Cổ. *Đã kiểm bằng trình duyệt tự động; còn chờ người thật chơi thử.*
+- [ ] **4. Thêm đội quân và giao tranh tối thiểu.** Dựng lính khiên và cung thủ trước. Cho tuyển quân, chọn hai nhóm, giao lệnh Tiến/Giữ tuyến/Rút lui, rồi thử đánh và gọi nhóm trong lúc điều khiển Alden. Kiểm tra chỉ số Tấn công 1 của lính khiên và thời điểm gây sát thương. *Thêm theo GDD v0.4:* hướng mặt và đòn sau lưng, Giữ tuyến tự xếp khiên trước cung sau, Rút lui thành Đồn trú, mỗi nhóm có đội trưởng và Space chuyển quyền điều khiển giữa Alden và hai đội trưởng. *Đã làm một phần ngày 11/12/2026:* vàng, nhà lính, thợ mỏ, lính khiên cận chiến, chuột phải đưa lính tới ô, đánh có nhịp chạm (xem mục "Nhà lính và quân" bên dưới). Còn thiếu: cung thủ, hai nhóm 1/2, lệnh Tiến/Giữ tuyến/Rút lui, hướng mặt, đội trưởng. Quốc vương đã tự đánh địch sát bên và hồi sinh (làm cùng PvP).
+- [ ] **5. Dựng một nhiệm vụ hoàn chỉnh.** Thử Chương I với xe chở trục bơm. Xe đi khi có tuyến, dừng khi bị cắt và đi tiếp khi nối lại. Thêm AI đơn giản, mục tiêu thắng/thua, nút chơi lại và lời nhắc song ngữ. Cho người thử chơi xem họ có tự tìm được ô làm xe dừng hay không.
+- [ ] **6. Mở rộng sau vòng thử đầu.** Cân vàng, Tri thức, các thời đại và nhánh Cơ Khí. Thử hai cách mở trận để xem phe mất xưởng có thể phản công. Viết đầy đủ Chương II–III, thêm lưu tiến độ, rồi thử khung xương Alden trên bản đồ và làm tài sản đồ họa theo hướng fantasy đã chọn. *Thêm theo GDD v0.4:* tháp canh chỉ bắn khi ô còn nối về nhà, đòn đặc biệt theo thời đại tranh Tri thức với lên đời, bảng khắc chế, hai chỉ huy AI, huy hiệu thành, cấp và hai kỹ năng của Alden, trùm Chương III, trận phụ.
+
+## Những quyết định cần bạn chốt
+
+| Khi nào | Cần quyết định | Phương án đề xuất để có thể bắt đầu |
+|---|---|---|
+| Trước khi dựng bản web | Công nghệ và thiết bị mục tiêu | Kiểm tra repo trước. Nếu repo trống, dùng web 2D cho máy tính có bàn phím và chuột. Hoãn lựa chọn runtime khung xương tới khi thử mẫu. |
+| Khi thử bản đồ | 96 × 48 có vừa mắt và dễ chọn ô không? Công trình chiếm bao nhiêu ô? | Lấy PNG làm mốc bố cục. Kiểm tra thao tác trên màn hình thường rồi chốt diện tích va chạm riêng cho nhà và xưởng. Nếu ô 13 px quá nhỏ, thử camera bám nhân vật kèm bản đồ nhỏ như Age of War 3 (GDD v0.4, mục 3.10). |
+| Trước khi khóa luật đi quân | Có cho đơn vị chồng ô, đi chéo, hoặc chiếm ô trong vùng nhà không? | Cho tuyến tiếp tế nối qua bốn cạnh. Vùng nhà thuộc cố định về phe xuất phát. Thử vướng quân và đi chéo trước khi chốt. |
+| Sau thử chiếm đất | Có giữ mốc 4 giây, đặt lại tiến độ khi quân rời, và bắt buộc có quân ở xưởng để nhận thưởng không? | Thử theo GDD hiện tại. Tập trung kiểm tra liệu chiếm từng ô trên lưới dày có quá chậm không. |
+| Sau thử giao tranh | Vai trò sức mạnh của Alden, hồi sinh, cách giáp tương tác với sát thương | Thử Tấn công 3 và hồi sinh sau 20 giây. Giữ Tấn công 1 là chỉ số cơ bản thấp nhất. Chốt riêng sát thương thực nhận sau giáp. |
+| Trước khi khóa phạm vi bản đầu | Ưu tiên Chương I hay chế độ đấu AI phá nhà? Có hỗ trợ điện thoại không? | Dùng Chương I để kiểm tra tuyến tiếp tế, rồi mở rộng sang đấu AI và điện thoại sau khi có dữ liệu thử. |
+| Trước khi viết toàn bộ lời thoại | Chốt Alden, Garran, Valewatch, Stoneford, tên chiến dịch và phạm vi lưu tiến độ | Dùng các tên hiện tại trong bản thử, lưu ngôn ngữ và chương đã mở. Xác định riêng nhu cầu lưu giữa trận. |
+| Sau khi thử PvP | Garran cùng chỉ số Alden, nhà 200 máu, cổng xưởng 2 ô, thoát là thua | Dùng như bản hiện tại, chỉnh sau khi đấu thử vài trận thật. |
+| Trước bước 4 | Đội trưởng và nhập vai bằng Space, Đồn trú thay Rút lui, hướng mặt (GDD v0.4) | Thử cả ba trong bước 4 vì chúng đổi cách điều khiển. Các mục còn lại của v0.4 xem bảng cuối tài liệu đó. |
+| Trước khi sản xuất hình ảnh | Chọn công cụ rig, số hướng và phong cách cuối | Dùng mẫu khung xương để thử dáng đứng, bước và đánh. Đo độ dễ đọc ở kích thước thật trước khi vẽ cả đội hình. |
+
+**Điểm bàn giao đầu tiên** là mở được bản web có lưới và năm khối màu, di chuyển Alden tới một ô, chiếm ô đó và nhìn thấy tuyến tới Xưởng Cổ được nối hoặc bị cắt. **Đã đạt ngày 11/12/2026** (xem dưới).
+
+## Bản web hiện có · 11/12/2026
+
+Repo kiểm tra ngày 11/12/2026 vẫn trống (chưa có commit), nên dùng phương án đề xuất: web 2D cho máy tính có bàn phím và chuột. Mã nằm trong **web/**, viết bằng TypeScript từ ngày 11/12/2026: luật chơi ở `web/shared/`, backend ở `web/backend/`, frontend ở `web/frontend/`. Cách chạy và triển khai xem `web/README.md`.
+
+**Cách thử.** WASD đi. Alden đứng yên 4 giây trên ô kề đất đang nối về nhà để chiếm. L đổi Việt–Anh, lựa chọn được lưu lại. Phím thử: C đặt hoặc bỏ đất Stoneford dưới chuột để cắt tuyến, X đặt hoặc bỏ một lính thử Stoneford đứng yên (để thử tranh chấp, lính này cũng chiếm ô theo luật), B tạo nhanh tuyến Valewatch theo hàng 28 tới ô cổng, R làm lại.
+
+**Dữ liệu chỉnh nhanh** ở đầu tệp: `CONFIG` (4 giây chiếm, tốc độ Alden 5 ô/giây, Tri thức 1 + 0,5/giây) và `MAP` (lưới, vùng, công trình, ô cổng, điểm xuất phát).
+
+**Đã có.** Lưới 96 × 48 chia 24/48/24 lấy theo blockout: nhà 7 × 7 ở (7, 13) và (82, 13), mỏ 4 × 4 ở (7, 36) và (85, 36), Xưởng Cổ 4 × 4 ở (46, 24), ô cổng (47, 28) có cờ màu chủ. Ô luôn vuông vì cạnh ô là số nguyên điểm ảnh dùng chung cho hai trục. Alden là khối xanh có vương miện, cao khoảng hai ô, ô của Alden tính theo điểm tiếp đất trắng và được viền trắng. Có va chạm với nhà, mỏ, xưởng và biên bản đồ. Luật chiếm và tiếp tế theo GDD v0.3: tuyến nối qua bốn cạnh, vùng nhà cố định, có địch thì đồng hồ dừng, quân rời ô thì về 0, đất bị cô lập giữ màu chủ và có nét đứt. Tuyến ngắn nhất từ nhà tới ô cổng vẽ bằng chấm. Xưởng viền vàng khi đang thưởng, thanh dưới nêu lý do khi ngừng thưởng (chưa có chủ, tuyến bị cắt, có địch ở cổng, không có quân giữ).
+
+**Tự kiểm tra.** Mỗi lần mở trang chạy 14 phép thử luật (vùng, va chạm, biên, mốc 4 giây, rời ô, điều kiện kề đất, tuyến, thưởng xưởng, cắt, tranh chấp, nối lại). Nếu lỗi, trang hiện dải đỏ. Kết quả cũng in ra console.
+
+**Lựa chọn tạm khi dựng, cần bạn xác nhận**
+
+- Ô cổng đặt ở (47, 28), ngay dưới xưởng. Xưởng rộng 4 cột nên không có ô chính giữa, ô cổng gần Valewatch hơn 1 ô. Chương I không bị ảnh hưởng, nhưng trận đấu AI cần quyết định lại.
+- Alden đi trong ô thì tiến độ chiếm tạm dừng, rời ô mới về 0. Nếu ô mất điều kiện kề đất nối về nhà giữa chừng, tiến độ giữ nguyên nhưng không tăng.
+- Chiếm ô của địch đổi thẳng sang phe mình, không qua trung lập.
+- Ô cổng là ô thường trong vùng giao tranh nên chiếm theo cùng luật 4 giây.
+
+**Số đo để đưa vào playtest**
+
+- Ở màn hình 1366 × 768, mỗi ô chỉ còn 13 px. Ở 1920 × 1080 là 19 px. GDD cũ lấy mốc 32 px. Đây là dữ liệu cho câu hỏi "96 × 48 có vừa mắt không".
+- Một mình Alden chiếm từ mép vùng nhà tới ô cổng cần 24 ô × 4 giây = 96 giây đứng yên, chưa tính thời gian đi, trong khi trận mục tiêu dài 6–10 phút. Nên đo cảm giác của người chơi trước khi chốt 4 giây hay giảm lưới.
+
+### Nhà lính và quân · 11/12/2026
+
+**Người tạo game chốt:** quân được tạo từ nhà lính, và phải tốn vàng mới xây được nhà lính.
+
+**Đã có.**
+- **Vàng:** mỗi phe bắt đầu với 120 vàng và một thợ mỏ đang đào (theo GDD). Thu nhập là 1 vàng/giây, cộng thêm 1 vàng/giây cho mỗi thợ mỏ đang đứng đào cạnh mỏ.
+- **Xây nhà lính:** nhấn F hoặc bấm nút, rồi nhấp trái để đặt. Khung xanh nghĩa là đặt được, đỏ là không. Nhà lính giá 100 vàng, rộng 3 × 3 ô, xây mất 8 giây.
+- **Chỗ đặt nhà lính:** chỉ được đặt trên đất trống của mình đang nối về nhà, và phải chừa một ô cửa phía dưới. Mỗi phe chỉ có một nhà lính.
+- **Tuyển quân:** G tuyển thợ mỏ (70 vàng, 4 giây), H tuyển lính khiên (60 vàng, 5 giây). Hàng chờ tối đa 5 lượt. Quân ra ở ô cửa. Nếu ô cửa mất kết nối về nhà thì hàng chờ dừng lại. Thiếu vàng thì thanh trên ghi rõ còn thiếu bao nhiêu.
+- **Thợ mỏ:** tự tìm đường tới một ô trống sát mỏ, mỗi ô một người. Thợ mỏ không chiếm ô và không tính là quân trấn giữ xưởng.
+- **Lính khiên:** đây là quân cận chiến, Tấn công 1, máu 10. Chuột phải đưa cả nhóm tới ô được chọn, mỗi lính đứng một ô. Lính tìm đường vòng qua công trình, đứng yên thì chiếm ô theo luật 4 giây. Lính tự đánh địch trong vòng 4 ô và không đuổi xa quá 6 ô tính từ chỗ đứng.
+- **Nhịp đánh:** mỗi đòn có nhịp lấy đà 0,35 giây, sát thương chỉ tính một lần ở nhịp chạm, hồi đòn 1 giây.
+- **Phím thử X** giờ đặt hoặc bỏ một lính khiên Stoneford biết đánh trả. Dùng nó để thử giao tranh.
+
+**Tự kiểm tra** có thêm 15 phép thử, tổng cộng 29: chỗ đặt nhà lính, giá, giới hạn một nhà, thời gian xây, tuyển quân, thợ mỏ đào, thu nhập, lấy đà, nhịp chạm, hạ địch, lính chiếm ô, đi vòng qua nhà.
+
+**Lựa chọn tạm, cần bạn xác nhận:**
+- Thông số nhà lính: giá 100, rộng 3 × 3, xây 8 giây, mỗi phe một nhà.
+- Nhà lính được đặt cả trên đất đã chiếm ở vùng giữa, miễn là đất đó còn nối về nhà.
+- Vẫn bắt đầu với một thợ mỏ như GDD, dù sau đó mọi quân đều phải tuyển từ nhà lính.
+- Alden chưa đánh và chưa bị đánh.
+
+### PvP online · 11/12/2026
+
+**Người tạo game chốt:** có PvP online, mỗi người một máy. Nền tảng phải mở rộng được lớn, dễ triển khai và miễn phí trong toàn bộ quá trình. Từ đó chọn **Cloudflare Workers + Durable Objects**, sau khi so với Render và Supabase Realtime. Render gói miễn phí chỉ chạy một bản và ngủ khi không có người. Supabase gói miễn phí chỉ cho 100 tin nhắn/giây cho cả dự án.
+
+**Cách chạy:** máy chủ chạy trận. Mỗi phòng chạy chính luật trong `shared/core.ts` với 20 nhịp mỗi giây (trên Cloudflare là một Durable Object, trên Node là một đối tượng trong tiến trình). Hai trình duyệt chỉ gửi lệnh (đi, xây, tuyển, đưa lính) và vẽ lại ảnh chụp trạng thái. Lệnh gửi lên được kiểm tra, mỗi người tối đa 30 lệnh/giây. Phòng đang chờ người thứ hai dùng Hibernation API nên không tốn hạn mức.
+
+**Sảnh:** Tạo phòng PvP sinh mã 5 ký tự, người kia nhập mã để vào. Người tạo phòng là Valewatch, người vào sau là Stoneford. Phòng đã có trận thì người thứ ba không vào được. Ai thoát giữa trận thì xử thua.
+
+**Luật PvP (đề xuất, chờ bạn xác nhận):**
+- Garran là quốc vương Stoneford, cùng chỉ số với Alden: máu 30, Tấn công 3, tự đánh địch sát bên, gục thì hồi sinh sau 20 giây.
+- Nhà chính có 200 máu, nhà lính có 80 máu. Lính khiên tự đánh công trình khi không có quân địch trong tầm. Phá nhà chính đối phương là thắng.
+- Cổng xưởng rộng 2 ô, (47, 28) và (48, 28), phải giữ cả hai ô mới được thưởng. Mục đích là sửa chỗ ô cổng cũ gần Valewatch hơn một ô.
+- Khi PvP thì tắt phím thử.
+
+**Đã kiểm:**
+- 41 phép tự kiểm tra luật chạy trong Node (`npm test`) và trong trình duyệt.
+- Chạy `wrangler dev` thật trên máy, hai Chrome tạo phòng và vào bằng mã. Nhà lính của bên này hiện bên kia. Garran đi và chiếm ô, cả hai máy cùng thấy. Thông báo lỗi chỉ hiện ở máy người gây ra. Người thứ ba bị từ chối. Một bên thoát thì bên kia thắng.
+- Chưa triển khai lên Cloudflare thật, vì cần tài khoản của bạn (`npm run deploy:cf`).
+
+**Hạn mức miễn phí (ước tính):** khoảng 170 trận 10 phút mỗi ngày. Hết hạn mức thì phòng mới phải chờ tới 7 giờ sáng hôm sau (giờ Việt Nam), không mất tiền. Vượt mức đó cần gói Workers Paid, từ 5 USD/tháng.
+
+**Chưa có:** nối lại khi rớt mạng, làm mượt chuyển động giữa hai ảnh chụp, đấu lại trong cùng phòng, tài khoản và xếp hạng.
+
+**Việc tiếp theo** là phần còn lại của bước 4: cung thủ, hai nhóm 1/2 cùng lệnh Tiến/Giữ tuyến/Rút lui. Mọi luật mới viết trong `shared/core.ts` thì PvP có luôn, trên mọi nền tảng.
+
+### Frontend, backend và database tự viết, nhiều nền tảng · 11/12/2026
+
+**Người tạo game chốt:** tự xây frontend và backend để đưa lên các nền tảng khác nhau, có cả database. Mình hiểu là đồng ý hướng đề xuất: chuyển sang TypeScript, tách `shared/` (luật chơi), `backend/` (lõi phòng đấu, API, database, cùng hai lớp chạy Cloudflare và Node), `frontend/` (Vite).
+
+**Database** viết bằng SQL kiểu SQLite, nên một bộ truy vấn chạy được cả trên D1 (Cloudflare) lẫn tệp SQLite (`node:sqlite` trên Node). Có hai bảng `players` và `matches`. Người chơi đặt tên ở sảnh, mã bí mật nằm trong trình duyệt, database chỉ lưu bản băm. Sảnh có bảng xếp hạng 10 người và thành tích của mình. Trận PvP kết thúc thì được ghi lại, kể cả trận một bên thoát.
+
+**Nền tảng đã chạy thử trên máy ở đây:**
+- Máy chủ Node: phục vụ trang, API và WebSocket trong một tiến trình. Đã kiểm cả chặn đường dẫn `../`.
+- Cloudflare: `wrangler dev` với D1 cục bộ.
+- Vite dev chuyển tiếp `/api` và `/ws` sang backend.
+- Frontend đặt ở một máy chủ tĩnh khác, gọi sang backend bằng `VITE_SERVER`.
+
+Với cả bốn cách, hai Chrome đặt tên, tạo phòng, vào phòng, thấy tên nhau, đồng bộ nhà lính và di chuyển, người thứ ba bị từ chối. Một bên thoát thì bên kia thắng và bảng xếp hạng cập nhật. `npm test` có 4 nhóm kiểm tra (luật, API, bảng xếp hạng, phòng PvP với database thật), `npm run typecheck` sạch.
+
+**Chưa kiểm:** ảnh Docker (máy ở đây không có Docker daemon) và triển khai thật lên Cloudflare (cần tài khoản của bạn).
+
+**Lựa chọn tạm, cần bạn xác nhận:**
+- Tên không bắt buộc duy nhất, nên hai người cùng tên sẽ hiện hai dòng trong bảng xếp hạng.
+- Chưa giới hạn số lần tạo người chơi trên mỗi IP.
+- Khách không đặt tên vẫn chơi được, nhưng không vào bảng xếp hạng.
+
+Trang chơi thử trên claude.ai chỉ còn chế độ một mình.

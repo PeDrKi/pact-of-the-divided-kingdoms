@@ -1,0 +1,26 @@
+{
+  "name": "pdk",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.19" },
+  "scripts": {
+    "dev": "vite --config frontend/vite.config.ts",
+    "build": "vite build --config frontend/vite.config.ts",
+    "server": "node backend/node/server.ts",
+    "dev:node": "node --watch backend/node/server.ts",
+    "dev:cf": "npm run build && wrangler d1 migrations apply pdk-db --local && wrangler dev",
+    "deploy:cf": "npm run build && wrangler d1 migrations apply pdk-db --remote && wrangler deploy",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.1",
+    "@types/ws": "^8.18.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4",
+    "wrangler": "^4.173.1"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pdk",
+  "main": "backend/cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // Trang game đã build (npm run build) phục vụ dạng tệp tĩnh, miễn phí và không giới hạn lượt.
+  "assets": { "directory": "frontend/dist" },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // Gói Workers Free chỉ tạo được Durable Object dùng SQLite.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pdk-db",
+      // Thay bằng id mà `npx wrangler d1 create pdk-db` in ra. Chạy thử trên máy thì để nguyên cũng được.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "backend/migrations"
+    }
+  ]
+}

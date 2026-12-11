@@ -1,0 +1,360 @@
+// Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
+import {
+  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
+  createState, doorLinked, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
+  type Side, type State,
+} from '../../shared/core.ts';
+import { NAME, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
+import { esc, getLang, num, setLang, t } from './i18n.ts';
+import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
+import { draw, resize, type View } from './render.ts';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = $<HTMLCanvasElement>('map'), stage = $('stage'), hud = $('hud');
+const view: View = { cell: 10, dpr: 1, hover: -1, placing: false, mySide: 1 };
+
+let play: 'lobby' | 'solo' | 'online' = 'lobby';
+let state: State = createState();   // chơi một mình: trạng thái thật; online: dựng lại từ ảnh chụp của máy chủ
+let room = '', ws: WebSocket | null = null, ended = false;
+let names: [string | null, string | null] = [null, null];
+let profile: Profile | null = loadProfile();
+const keys = new Set<string>();
+let sentMove = { dx: 0, dy: 0 };
+
+function send(cmd: ClientMsg) {
+  if (play === 'solo') applyInput(state, view.mySide, cmd, true);
+  else if (play === 'online' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
+}
+
+// ===== Thanh dưới =====
+function cellStatus(s: State, i: number) {
+  const side = view.mySide, me = s.heroes[side], owner = s.owner[i];
+  if (s.contested.has(i)) return t('stContested');
+  if (homeSide(colOf(i))) return t('stHome', { side: t('side' + owner) });
+  if (owner === side) return t(s.linked[side][i] ? 'stLinked' : 'stCut', { side: t('side' + side) });
+  if (canCapture(s, side, i)) {
+    const p = s.progress.get(i), pct = p && p.side === side ? Math.floor(p.t / CONFIG.captureSeconds * 100) : 0;
+    return t(me.moving ? 'stStill' : 'stCapturing', { p: pct });
+  }
+  return t('stFar', { owner: t('side' + owner) });
+}
+
+let hudHtml = '';
+function updateHud(s: State) {
+  const side = view.mySide, me = s.heroes[side], i = cellOf(me.x, me.y), ws = workshopState(s);
+  const box = (h: string, lines: string[]) => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p>${l || '&nbsp;'}</p>`).join('')}</div>`;
+  const route = !ws.owner ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[ws.owner]!.length }) : t('routeCut');
+  const wsLine = `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
+  const heroLines = me.hp > 0
+    ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
+       t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
+    : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
+  const who = (sd: Side) => esc(names[sd - 1] ?? t('guest'));
+  const html =
+    box(t('hero' + side), heroLines) +
+    box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
+    box(t('hSides'), [
+      ...([1, 2] as const).map(sd => {
+        const house = houseOf(s, sd);
+        return t('sideLine', { side: t('side' + sd), hp: Math.max(0, house.hp), max: house.max, v: Math.floor(s.knowledge[sd]), rate: num(knowledgeRate(s, sd)) });
+      }),
+      t('kRule'),
+    ]) +
+    box(t('hKeys'), [t('keys'), play === 'online'
+      ? t('roomLine', { code: esc(room), me: who(side), side: t('side' + side), opp: who(other(side)) })
+      : t('dev'), t('legend')]);
+  if (html !== hudHtml) hud.innerHTML = hudHtml = html;
+}
+
+const bar = $('bar');
+const barEls = { gold: $('gold'), queue: $('queue'), msg: $('msg'), btn: {} as Record<string, HTMLButtonElement> };
+for (const b of bar.querySelectorAll('button')) barEls.btn[b.dataset.act!] = b;
+const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.textContent = v; };
+
+function updateBar(s: State) {
+  const side = view.mySide, gold = s.gold[side], b = s.barracks[side], ready = barracksReady(b), msg = s.msg[side];
+  setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }));
+  const btns: [string, string, number, boolean][] = [
+    ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['miner', 'bMiner', UNIT.miner.cost!, ready], ['soldier', 'bSoldier', UNIT.soldier.cost!, ready],
+  ];
+  for (const [act, key, cost, usable] of btns) {
+    const el = barEls.btn[act];
+    setText(el.lastElementChild as HTMLElement, t(key, { c: cost }));
+    el.classList.toggle('off', !usable || gold < cost);
+  }
+  let q: string;
+  if (!b) q = t('qNone');
+  else if (!ready) q = t('qBuild', { p: Math.floor(b.t / CONFIG.barracks.build * 100) });
+  else if (!b.queue.length) q = t('qIdle');
+  else if (!doorLinked(s, side, b)) q = t('qPaused');
+  else q = t('qTrain', { unit: t('u' + b.queue[0].kind), s: num(UNIT[b.queue[0].kind].train! - b.queue[0].t), n: b.queue.length - 1 });
+  setText(barEls.queue, q);
+  setText(barEls.msg, msg ? t(msg.key, msg.vars) : t(view.placing ? 'placeHint' : 'hint'));
+  barEls.msg.classList.toggle('bad', !!msg);
+}
+
+function act(name: string) {
+  if (play === 'lobby' || ended) return;
+  if (name === 'miner' || name === 'soldier') { send({ t: 'recruit', kind: name }); return; }
+  // Đã có nhà lính hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
+  if (state.barracks[view.mySide] || state.gold[view.mySide] < CONFIG.barracks.cost) send({ t: 'build', c: -1, r: -1 });
+  else view.placing = true;
+}
+bar.addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button');
+  if (b) act(b.dataset.act!);
+});
+
+// ===== Sảnh, hồ sơ, bảng xếp hạng =====
+const lobby = $('lobby'), result = $('result');
+const codeInput = $<HTMLInputElement>('code'), nameInput = $<HTMLInputElement>('name');
+let lobbyState: { key: string; code: string } = { key: '', code: '' };
+let meLine: { key: string; vars: Record<string, string | number> } = { key: 'meGuest', vars: {} };
+let board: { name: string; wins: number; games: number }[] | null = null;
+
+function renderLobby() {
+  setText($('lSub'), t('lSub'));
+  setText($('bCreate'), t('bCreate'));
+  setText($('bJoin'), t('bJoin'));
+  setText($('bSolo'), t('bSolo'));
+  setText($('bName'), t('bName'));
+  setText($('lKeys'), t('lKeys'));
+  setText($('lBoardTitle'), t('boardTitle'));
+  setText($('lMe'), t(meLine.key, meLine.vars));
+  codeInput.placeholder = t('codeHolder');
+  nameInput.placeholder = t('nameHolder');
+  const m = $('lMsg');
+  m.textContent = '';
+  if (lobbyState.code) {
+    const big = document.createElement('span');
+    big.className = 'big';
+    big.textContent = lobbyState.code;
+    m.append(t('netWaiting'), document.createElement('br'), big, document.createElement('br'), t('netWaitingSub'));
+  } else if (lobbyState.key) m.textContent = t(lobbyState.key);
+  const list = $('lBoard');
+  list.textContent = '';
+  if (!board || !board.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = t(board ? 'boardEmpty' : 'boardOff');
+    list.append(li);
+  } else for (const row of board) {
+    const li = document.createElement('li'), name = document.createElement('span'), score = document.createElement('span');
+    name.textContent = row.name;                      // tên do người chơi nhập: chỉ đặt bằng textContent
+    score.textContent = t('boardRow', { wins: row.wins, games: row.games });
+    li.append(name, score);
+    list.append(li);
+  }
+}
+const lobbyMsg = (key: string, code = '') => { lobbyState = { key, code }; renderLobby(); };
+
+async function refreshLobbyData() {
+  if (!hasServer) { board = null; renderLobby(); return; }
+  try { board = await fetchLeaderboard(); } catch { board = null; }
+  if (profile) {
+    try {
+      const me = await fetchMe(profile.token);
+      profile = { ...profile, name: me.name };
+      meLine = { key: 'meLine', vars: { name: me.name, wins: me.wins, games: me.games } };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { profile = null; saveProfile(null); meLine = { key: 'meGuest', vars: {} }; }
+    }
+  }
+  if (profile && !nameInput.value) nameInput.value = profile.name;
+  renderLobby();
+}
+
+// Tên đã gõ mà chưa lưu thì lưu trước khi vào phòng. Trả về false nếu tên không hợp lệ.
+async function saveName(): Promise<boolean> {
+  const name = nameInput.value.trim();
+  if (!name || (profile && name === profile.name)) return true;
+  if (!NAME.test(name)) { lobbyMsg('badName'); return false; }
+  if (!hasServer) { lobbyMsg('netFile'); return false; }
+  try {
+    if (profile) { const me = await renamePlayer(profile.token, name); profile = { ...profile, name: me.name }; }
+    else { const p = await createPlayer(name); profile = { id: p.id, name: p.name, token: p.token }; }
+    saveProfile(profile);
+    await refreshLobbyData();
+    return true;
+  } catch {
+    lobbyMsg('netFail');
+    return false;
+  }
+}
+
+function closeSocket() {
+  if (!ws) return;
+  const old = ws;
+  ws = null;
+  try { old.close(); } catch { /* đã đóng */ }
+}
+
+function showLobby() {
+  play = 'lobby'; ended = false; view.placing = false;
+  closeSocket();
+  result.classList.add('hidden'); lobby.classList.remove('hidden');
+  lobbyMsg('');
+  void refreshLobbyData();
+}
+
+function startSolo() {
+  closeSocket();
+  play = 'solo'; view.mySide = 1; ended = false; view.placing = false; names = [null, null];
+  state = createState(); sentMove = { dx: 0, dy: 0 };
+  lobby.classList.add('hidden'); result.classList.add('hidden');
+}
+
+async function connect(code: string) {
+  if (!hasServer) { lobbyMsg('netFile'); return; }
+  if (!ROOM_CODE.test(code)) { lobbyMsg('netBadCode'); return; }
+  if (!(await saveName())) return;
+  closeSocket();
+  lobbyMsg('netConnecting');
+  room = code;
+  let sock: WebSocket;
+  try { sock = new WebSocket(roomUrl(code)); } catch { lobbyMsg('netFail'); return; }
+  ws = sock;
+  sock.onmessage = e => {
+    if (ws !== sock) return;
+    let m: ServerMsg;
+    try { m = JSON.parse(String(e.data)); } catch { return; }
+    if (m.t === 'hello') {
+      view.mySide = m.side === 2 ? 2 : 1;
+      if (profile) sock.send(JSON.stringify({ t: 'auth', token: profile.token } satisfies ClientMsg));
+      lobbyMsg('', code);
+    } else if (m.t === 'full') lobbyMsg('netFull');
+    else if (m.t === 'names') names = m.names;
+    else if (m.t === 'start') {
+      play = 'online'; ended = false; view.placing = false;
+      state = createState(); sentMove = { dx: 0, dy: 0 };
+      lobby.classList.add('hidden'); result.classList.add('hidden');
+    } else if (m.t === 'snap' && play === 'online') {
+      applySnapshot(state, m);
+      if (state.winner && !ended) showResult();
+    }
+  };
+  sock.onerror = () => { if (ws === sock && play === 'lobby') lobbyMsg('netFail'); };
+  sock.onclose = () => {
+    if (ws !== sock) return;
+    ws = null;
+    if (play === 'lobby' && lobbyState.key !== 'netFull') lobbyMsg('netFail');
+    else if (play === 'online' && !ended) showResult(true);
+  };
+}
+
+function showResult(lost = false) {
+  ended = true; view.placing = false;
+  const s = state;
+  let title: string, sub = '';
+  if (lost || !s.winner) title = t('netLost');
+  else if (play === 'online') {
+    title = s.winner === view.mySide ? t('youWin') : t('youLose');
+    sub = s.forfeit ? t('oppLeft') : t('houseFell', { side: t('side' + other(s.winner)) });
+  } else {
+    title = t('sideWins', { side: t('side' + s.winner) });
+    sub = t('houseFell', { side: t('side' + other(s.winner)) });
+  }
+  setText($('rTitle'), title);
+  setText($('rSub'), sub);
+  setText($('bBack'), t(play === 'solo' ? 'bAgain' : 'bBack'));
+  result.classList.remove('hidden');
+}
+
+$('bSolo').addEventListener('click', startSolo);
+$('bCreate').addEventListener('click', () => {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  void connect(Array.from({ length: 5 }, () => abc[Math.floor(Math.random() * abc.length)]).join(''));
+});
+$('bJoin').addEventListener('click', () => void connect(codeInput.value.trim().toUpperCase()));
+codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') void connect(codeInput.value.trim().toUpperCase()); });
+$('bName').addEventListener('click', () => void saveName());
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') void saveName(); });
+$('bBack').addEventListener('click', () => (play === 'solo' ? startSolo() : showLobby()));
+
+function applyLang() {
+  document.documentElement.lang = getLang();
+  document.title = t('doc');
+  canvas.setAttribute('aria-label', t('mapLabel'));
+  codeInput.setAttribute('aria-label', t('codeHolder'));
+  nameInput.setAttribute('aria-label', t('nameHolder'));
+  renderLobby();
+  if (ended) showResult(!state.winner);
+}
+
+// ===== Bàn phím và chuột =====
+function pushMove() {
+  const mv = {
+    dx: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
+    dy: (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0),
+  };
+  if (mv.dx === sentMove.dx && mv.dy === sentMove.dy) return;
+  sentMove = mv;
+  send({ t: 'move', ...mv });
+}
+
+addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
+  if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
+  if (play === 'lobby' || ended) return;
+  keys.add(e.code);
+  pushMove();
+  if (e.repeat) return;
+  if (e.code === 'KeyF') act('barracks');
+  else if (e.code === 'KeyG') act('miner');
+  else if (e.code === 'KeyH') act('soldier');
+  else if (e.code === 'Escape') view.placing = false;
+  else if (play === 'solo') {                          // phím thử chỉ có khi chơi một mình
+    if (e.code === 'KeyR') startSolo();
+    else if (e.code === 'KeyB') send({ t: 'dev', k: 'line' });
+    else if (e.code === 'KeyC' && view.hover >= 0) send({ t: 'dev', k: 'land', cell: view.hover });
+    else if (e.code === 'KeyX' && view.hover >= 0) send({ t: 'dev', k: 'soldier', cell: view.hover });
+  }
+});
+addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
+addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
+canvas.addEventListener('mousemove', e => {
+  const b = canvas.getBoundingClientRect(), k = view.cell / view.dpr;
+  view.hover = cellOf((e.clientX - b.left) / k, (e.clientY - b.top) / k);
+});
+canvas.addEventListener('mouseleave', () => { view.hover = -1; });
+canvas.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !view.placing || view.hover < 0 || ended) return;
+  const c = colOf(view.hover) - 1, r = rowOf(view.hover) - 1;
+  send({ t: 'build', c, r });
+  if (canPlaceBarracks(state, view.mySide, c, r)) view.placing = false;
+});
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (view.placing) { view.placing = false; return; }
+  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', cell: view.hover });
+});
+
+// ===== Vòng lặp =====
+let last = performance.now();
+function frame(now: number) {
+  const dt = Math.min(0.1, (now - last) / 1000);   // rời tab thì không nhảy cóc
+  last = now;
+  if (play === 'solo' && !ended) {
+    step(state, dt);
+    if (state.winner) showResult();
+  }
+  draw(canvas, state, view);
+  updateHud(state);
+  updateBar(state);
+  requestAnimationFrame(frame);
+}
+
+const fails = selfTest();
+if (fails.length) {
+  const warn = $('warn');
+  warn.textContent = t('selfFail', { list: fails.join(', ') });
+  warn.style.display = 'block';
+}
+console.log('PDK self-test:', fails.length ? fails : 'OK');
+Object.assign(window, { PDK: { view, get state() { return state; }, get play() { return play; }, GATES } });
+
+applyLang();
+new ResizeObserver(() => resize(canvas, stage, view)).observe(stage);
+resize(canvas, stage, view);
+void refreshLobbyData();
+requestAnimationFrame(frame);

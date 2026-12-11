@@ -1,0 +1,102 @@
+// Kiểm tra backend không cần mạng: database thật (SQLite trong bộ nhớ), API qua Request/Response,
+// và một phòng PvP với hai kết nối giả.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { test } from 'node:test';
+import { handleApi } from '../backend/api.ts';
+import { leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
+import { nodeSql, openDb } from '../backend/node/sql.ts';
+import { GameRoom, TICK_MS, type Conn } from '../backend/room.ts';
+import type { MatchRecord, PlayerCreated } from '../shared/protocol.ts';
+
+const MIGRATIONS = path.join(import.meta.dirname, '../backend/migrations');
+const fresh = () => nodeSql(openDb(':memory:', MIGRATIONS));
+const call = (sql: ReturnType<typeof fresh>, method: string, url: string, body?: unknown, token?: string) =>
+  handleApi(new Request('http://x' + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }), sql);
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+test('API người chơi: tạo, xác thực, đổi tên, kiểm tra dữ liệu vào', async () => {
+  const sql = fresh();
+  const created = await call(sql, 'POST', '/api/players', { name: '  Tuấn Anh ' });
+  assert.equal(created.status, 201);
+  const p = (await created.json()) as PlayerCreated;
+  assert.equal(p.name, 'Tuấn Anh');
+  assert.match(p.token, /^[0-9a-f]{48}$/);
+
+  for (const bad of [{ name: 'x' }, { name: '<script>' }, { name: 'a'.repeat(21) }, {}]) {
+    assert.equal((await call(sql, 'POST', '/api/players', bad)).status, 400);
+  }
+  assert.equal((await call(sql, 'GET', '/api/me')).status, 401);
+  assert.equal((await call(sql, 'GET', '/api/me', undefined, 'f'.repeat(48))).status, 401);
+
+  const me = await (await call(sql, 'GET', '/api/me', undefined, p.token)).json();
+  assert.deepEqual(me, { id: p.id, name: 'Tuấn Anh', wins: 0, games: 0 });
+  const renamed = await (await call(sql, 'PATCH', '/api/me', { name: 'Tuan' }, p.token)).json();
+  assert.equal(renamed.name, 'Tuan');
+  assert.equal((await call(sql, 'OPTIONS', '/api/players')).headers.get('Access-Control-Allow-Origin'), '*');
+  assert.equal((await call(sql, 'GET', '/api/nope')).status, 404);
+});
+
+test('Bảng xếp hạng đếm thắng và số trận', async () => {
+  const sql = fresh();
+  const a = (await (await call(sql, 'POST', '/api/players', { name: 'Lan' })).json()) as PlayerCreated;
+  const b = (await (await call(sql, 'POST', '/api/players', { name: 'Minh' })).json()) as PlayerCreated;
+  await recordMatch(sql, { room: 'AAAA', p1: a.id, p2: b.id, winner: 1, reason: 'house', durationS: 300 });
+  await recordMatch(sql, { room: 'BBBB', p1: b.id, p2: a.id, winner: 2, reason: 'forfeit', durationS: 60 });
+  await recordMatch(sql, { room: 'CCCC', p1: b.id, p2: null, winner: 1, reason: 'house', durationS: 90 });
+  assert.deepEqual(await leaderboard(sql), [
+    { name: 'Lan', wins: 2, games: 2 },
+    { name: 'Minh', wins: 1, games: 3 },
+  ]);
+  const me = await (await call(sql, 'GET', '/api/me', undefined, b.token)).json();
+  assert.equal(me.wins, 1);
+  assert.equal(me.games, 3);
+});
+
+test('Phòng PvP: hai người vào, người thứ ba bị từ chối, thoát giữa trận thì thua và trận được ghi', async () => {
+  const sql = fresh();
+  const pa = (await (await call(sql, 'POST', '/api/players', { name: 'Alden' })).json()) as PlayerCreated;
+  const conns: Conn[] = [], saved: MatchRecord[] = [], inbox: string[][] = [[], []];
+  const room = new GameRoom('TEST1', {
+    conns: () => conns,
+    remember: () => {},
+    startTimer: (fn, ms) => setInterval(fn, ms),
+    stopTimer: h => clearInterval(h as NodeJS.Timeout),
+    findPlayer: (token): Promise<Player | null> => playerByToken(sql, token),
+    saveMatch: async m => { saved.push(m); await recordMatch(sql, m); },
+  });
+  const join = (k: number) => {
+    const side = room.freeSide();
+    assert.ok(side);
+    const c: Conn = { side, player: null, send: d => inbox[k].push(d) };
+    conns.push(c);
+    room.joined(c);
+    return c;
+  };
+  const a = join(0);
+  await room.message(a, JSON.stringify({ t: 'auth', token: pa.token }));
+  assert.equal(a.player?.name, 'Alden');
+  const b = join(1);
+  assert.ok(room.running, 'đủ hai người thì trận bắt đầu');
+  assert.equal(room.freeSide(), 0, 'đang đấu thì không nhận người thứ ba');
+
+  await room.message(b, JSON.stringify({ t: 'move', dx: -1, dy: 0 }));
+  await room.message(b, '{"t":"build","c":"x"}');                       // dữ liệu sai kiểu bị bỏ qua
+  await room.message(b, 'không phải JSON');
+  await wait(TICK_MS * 6);
+  const snaps = inbox[0].map(d => JSON.parse(d)).filter(m => m.t === 'snap');
+  assert.ok(snaps.length >= 3 && snaps[0].own?.length === 96 * 48, 'ảnh chụp đầu có bản đồ chủ đất');
+  assert.ok(room.s!.heroes[2].x < 80.5, 'Garran đi sang trái theo lệnh');
+
+  conns.splice(conns.indexOf(b), 1);
+  room.left(b);
+  await wait(10);
+  assert.equal(room.running, false);
+  assert.equal(room.s!.winner, 1);
+  assert.deepEqual(saved.map(m => [m.p1, m.p2, m.winner, m.reason]), [[pa.id, null, 1, 'forfeit']]);
+  assert.deepEqual(await leaderboard(sql), [{ name: 'Alden', wins: 1, games: 1 }]);
+});
