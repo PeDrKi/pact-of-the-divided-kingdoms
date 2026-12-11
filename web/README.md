@@ -73,6 +73,26 @@ VITE_SERVER=https://dia-chi-backend.example npm run build
 
 Rồi đưa thư mục `frontend/dist` lên nơi phục vụ trang tĩnh. API cho phép gọi từ mọi nguồn vì xác thực bằng mã trong header chứ không dùng cookie.
 
+### 5. GitHub Pages, backend ở Cloudflare
+
+Trang game nằm ở `https://pedrki.github.io/pact-of-the-divided-kingdoms/`, còn phòng đấu, API và database chạy trên Cloudflare. Tệp `.github/workflows/pages.yml` tự build và đưa trang lên mỗi khi `main` có thay đổi trong `web/`.
+
+1. Triển khai backend Cloudflare trước (mục 1) và ghi lại địa chỉ, vd. `https://pdk.ten-ban.workers.dev`.
+2. Trên GitHub, mở **Settings → Secrets and variables → Actions → Variables**, tạo biến `PDK_SERVER` với địa chỉ đó. Địa chỉ phải là `https://` và không có đường dẫn phía sau, vì trang Pages chạy https nên trình duyệt chặn backend http.
+3. Mở **Settings → Pages**, chọn **Source: GitHub Actions**.
+4. Push lên `main`, hoặc vào tab **Actions → GitHub Pages → Run workflow**. Workflow chạy `npm test`, build với `VITE_SERVER=$PDK_SERVER`, rồi đưa `frontend/dist` lên Pages. Thiếu `PDK_SERVER` thì workflow dừng và báo lỗi.
+
+Build thử trên máy giống hệt workflow:
+
+```bash
+VITE_SERVER=https://pdk.ten-ban.workers.dev npm run build
+```
+
+Ghi chú:
+- Trang dùng đường dẫn tương đối (`base: './'`) nên chạy được trong thư mục con `/pact-of-the-divided-kingdoms/`.
+- Bản Cloudflare vẫn phục vụ trang ở địa chỉ `workers.dev`. Hai nơi dùng chung backend nên chung bảng xếp hạng, nhưng tên đã lưu nằm trong trình duyệt theo từng địa chỉ trang, nên đổi nơi chơi thì phải đặt tên lại.
+- Mỗi lần đổi giao thức (`PROTOCOL`), triển khai backend và trang cùng lúc. Người còn mở trang cũ sẽ thấy "Có bản mới, hãy tải lại trang".
+
 ## Database
 
 - `players`: tên, bản băm SHA-256 của mã bí mật (mã gốc chỉ nằm trong trình duyệt người chơi), thời điểm tạo.

@@ -133,3 +133,9 @@ Mỗi địa chỉ mạng chỉ tạo được một số người chơi trong m
 **Chờ bạn chốt:** con số giới hạn. Đang dùng số tạm **5 người chơi mỗi 24 giờ** (`SIGNUP_LIMIT` trong `web/backend/db.ts`).
 
 **Giới hạn đã biết:** bản băm IPv4 không có khóa bí mật nên ai lấy được database vẫn dò ngược ra được IP. Hai yêu cầu tạo cùng lúc có thể vượt mức một người.
+
+### Trang game trên GitHub Pages · 11/12/2026
+
+Thêm workflow `.github/workflows/pages.yml`: mỗi lần `main` đổi trong `web/`, GitHub chạy test, build trang với `VITE_SERVER` lấy từ biến kho `PDK_SERVER` (địa chỉ backend Cloudflare), rồi đưa lên GitHub Pages. Hướng dẫn ở `web/README.md`, mục 5. Đã kiểm build trên máy với `VITE_SERVER` và thấy địa chỉ backend nằm trong mã trang.
+
+**Cần bạn làm khi muốn đưa lên:** triển khai Cloudflare, tạo biến `PDK_SERVER`, bật Pages với nguồn GitHub Actions, rồi push. Chưa chạy workflow thật vì chưa push.
