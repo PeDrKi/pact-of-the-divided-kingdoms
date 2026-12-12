@@ -1,11 +1,12 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, colOf, dist, idx, rowOf, statOf, workshopState, allWorks,
-  type Barracks, type Side, type State, type Unit, type Works,
+  C, CONFIG, FACE, GATES, MAP, N, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, clamp, colOf, dist, homeSide, houseOf, idx, rowOf, statOf, workshopState,
+  type Barracks, type Building, type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
 
-export interface View { cell: number; dpr: number; hover: number; placing: '' | Works; mySide: Side; sel: number }
+// cell: cạnh ô theo điểm ảnh thiết bị; zoom: cạnh ô theo px CSS; camX, camY: tâm khung nhìn, tính bằng ô.
+export interface View { cell: number; zoom: number; camX: number; camY: number; w: number; h: number; dpr: number; hover: number; placing: '' | Works; mySide: Side; sel: number }
 
 const COL = {
   side: ['#9a9da2', '#1658eb', '#e62932'],
@@ -14,24 +15,32 @@ const COL = {
   land: ['', '#b9cfff', '#ffc2c6'],
   barracks: ['', '#4f6fb3', '#b34f57'],
   mine: '#f4d522', workshop: '#9a9da2', grid: 'rgba(95,108,128,.32)', gold: '#f4c400',
+  dark0: '#2a313b', dim: 'rgba(22,28,38,.42)',   // chưa từng thấy; đã thấy nhưng đang ngoài tầm nhìn
 };
 
 let ctx: CanvasRenderingContext2D;
 let view: View;
 
-// Cạnh ô là số nguyên điểm ảnh thiết bị, dùng chung cho hai trục nên ô luôn vuông.
+// Khung nhìn phủ kín vùng chơi. Cạnh ô là số nguyên điểm ảnh thiết bị, dùng chung cho hai trục nên ô luôn vuông.
 export function resize(canvas: HTMLCanvasElement, stage: HTMLElement, v: View) {
   const dpr = window.devicePixelRatio || 1;
-  const w = stage.clientWidth - 16, h = stage.clientHeight - 16;
-  v.cell = Math.max(3, Math.floor(Math.min(w / C, h / R) * dpr));
+  v.cell = Math.round(v.zoom * dpr);
   v.dpr = dpr;
-  canvas.width = C * v.cell; canvas.height = R * v.cell;
-  canvas.style.width = canvas.width / dpr + 'px';
-  canvas.style.height = canvas.height / dpr + 'px';
+  canvas.width = v.w = Math.round(stage.clientWidth * dpr);
+  canvas.height = v.h = Math.round(stage.clientHeight * dpr);
+}
+
+// Góc trên trái khung nhìn (điểm ảnh thiết bị, số nguyên). Camera không ra ngoài mép; khung rộng hơn bản đồ thì canh giữa.
+export function viewOrigin(v: View) {
+  const axis = (cam: number, size: number, cells: number) => {
+    const full = cells * v.cell;
+    return Math.round(full <= size ? (full - size) / 2 : clamp(cam * v.cell - size / 2, 0, full - size));
+  };
+  return { x: axis(v.camX, v.w, C), y: axis(v.camY, v.h, R) };
 }
 
 function label(text: string, cx: number, cy: number, maxW: number, fill: string, halo?: string) {
-  let size = Math.max(10 * view.dpr, view.cell * 0.85);
+  let size = clamp(view.cell * 0.5, 10 * view.dpr, 18 * view.dpr);
   ctx.font = `600 ${size}px system-ui, "Segoe UI", sans-serif`;
   const w = ctx.measureText(text).width;
   if (w > maxW) { size *= maxW / w; ctx.font = `600 ${size}px system-ui, "Segoe UI", sans-serif`; }
@@ -137,16 +146,30 @@ function outlineCell(i: number, color: string, width: number) {
   ctx.strokeRect(colOf(i) * k + width / 2, rowOf(i) * k + width / 2, k - width, k - width);
 }
 
+// Nhà chính vẽ trên sương mù vì hai bên luôn thấy. Máu chỉ vẽ khi đã nhìn thấy (chưa thấy thì hp là -1).
+function drawHouse(b: Building) {
+  const k = view.cell, x = b.x * k, y = b.y * k, w = b.w * k, h = b.h * k;
+  ctx.fillStyle = COL.side[b.side]; ctx.fillRect(x, y, w, h);
+  ctx.lineWidth = Math.max(1, view.dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  label(t('house' + b.side), x + w / 2, y + h / 2, w * 0.86, '#fff');
+  if (b.hp >= 0) hpBar(x + w / 2, y - k * 0.45, w, b.hp, b.max);
+}
+
 export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   ctx = canvas.getContext('2d')!;
   view = v;
-  const k = v.cell, dpr = v.dpr, ws = workshopState(s);
+  const k = v.cell, dpr = v.dpr, ws = workshopState(s), { vis, known } = s.fog[v.mySide], o0 = viewOrigin(v);
+  const c0 = Math.max(0, Math.floor(o0.x / k)), c1 = Math.min(C, Math.ceil((o0.x + v.w) / k));   // chỉ vẽ các ô trong khung nhìn
+  const r0 = Math.max(0, Math.floor(o0.y / k)), r1 = Math.min(R, Math.ceil((o0.y + v.h) / k));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.setLineDash([]); ctx.lineCap = 'butt';
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = COL.dark0; ctx.fillRect(0, 0, v.w, v.h);
+  ctx.translate(-o0.x, -o0.y);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, C * k, R * k);
   ctx.fillStyle = COL.home[1]; ctx.fillRect(0, 0, Z0 * k, R * k);
   ctx.fillStyle = COL.home[2]; ctx.fillRect(Z1 * k, 0, (C - Z1) * k, R * k);
-  for (let c = Z0; c < Z1; c++)
-    for (let r = 0; r < R; r++) {
+  for (let c = Math.max(Z0, c0); c < Math.min(Z1, c1); c++)
+    for (let r = r0; r < r1; r++) {
       const o = s.owner[idx(c, r)];
       if (!o) continue;
       ctx.fillStyle = COL.land[o];
@@ -154,19 +177,22 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     }
 
   for (const st of MAP.structures) {
-    ctx.fillStyle = st.kind === 'house' ? COL.side[st.side] : COL[st.kind];
+    if (st.kind === 'house') continue;                       // nhà chính vẽ sau lớp sương mù
+    ctx.fillStyle = COL[st.kind];
     ctx.fillRect(st.x * k, st.y * k, st.w * k, st.h * k);
   }
-  for (const side of [1, 2] as const) for (const b of allWorks(s, side)) {   // nhà lính, nhà dân, thư viện: mờ khi đang xây
-    ctx.globalAlpha = barracksReady(b) ? 1 : 0.45;
+  for (const b of s.buildings) {                             // nhà lính, nhà dân, thư viện: mờ khi đang xây
+    if (b.kind === 'house') continue;
+    const side = b.side;
+    ctx.globalAlpha = barracksReady(b as Barracks) ? 1 : 0.45;
     ctx.fillStyle = COL.barracks[side]; ctx.fillRect(b.x * k, b.y * k, b.w * k, b.h * k);
     ctx.globalAlpha = 1;
     ctx.fillStyle = COL.dark[side]; ctx.fillRect((b.x + 1.2) * k, (b.y + b.h - 0.35) * k, 0.6 * k, 0.35 * k);   // cửa
   }
 
   ctx.beginPath();
-  for (let c = 0; c <= C; c++) { ctx.moveTo(c * k + 0.5, 0); ctx.lineTo(c * k + 0.5, R * k); }
-  for (let r = 0; r <= R; r++) { ctx.moveTo(0, r * k + 0.5); ctx.lineTo(C * k, r * k + 0.5); }
+  for (let c = c0; c <= c1; c++) { ctx.moveTo(c * k + 0.5, r0 * k); ctx.lineTo(c * k + 0.5, r1 * k); }
+  for (let r = r0; r <= r1; r++) { ctx.moveTo(c0 * k, r * k + 0.5); ctx.lineTo(c1 * k, r * k + 0.5); }
   ctx.lineWidth = 1; ctx.strokeStyle = COL.grid; ctx.stroke();
 
   ctx.beginPath();
@@ -175,8 +201,8 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
 
   for (const side of [1, 2] as const) {                      // đất mất kết nối: nét đứt
     ctx.beginPath();
-    for (let c = Z0; c < Z1; c++)
-      for (let r = 0; r < R; r++) {
+    for (let c = Math.max(Z0, c0); c < Math.min(Z1, c1); c++)
+      for (let r = r0; r < r1; r++) {
         const i = idx(c, r);
         if (s.owner[i] === side && !s.linked[side][i]) ctx.rect(c * k + 2, r * k + 2, k - 4, k - 4);
       }
@@ -186,27 +212,27 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   ctx.setLineDash([]);
 
   for (const st of MAP.structures) {
+    if (st.kind === 'house') continue;
     const x = st.x * k, y = st.y * k, w = st.w * k, h = st.h * k;
     ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    const text = t(st.kind === 'house' ? st.id : st.kind);
+    const text = t(st.kind);
     if (st.kind === 'workshop') label(text, x + w / 2, y - k * 0.7, w * 2.2, '#20252c', '#fff');
-    else label(text, x + w / 2, y + h / 2, w * 0.86, st.kind === 'mine' ? '#3d3200' : '#fff');
+    else label(text, x + w / 2, y + h / 2, w * 0.86, '#3d3200');
   }
   for (const b of s.buildings) {
+    if (b.kind === 'house') continue;
     const x = b.x * k, y = b.y * k, w = b.w * k, h = b.h * k;
-    if (b.kind !== 'house') {
-      ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
-      label(t(b.kind), x + w / 2, y + h * 0.4, w * 0.9, '#fff');
-      const bk = b as Barracks;
-      if (!barracksReady(bk)) {
-        ctx.fillStyle = '#20252c'; ctx.fillRect(x + 2, y + h - k * 0.3, w - 4, k * 0.22);
-        ctx.fillStyle = COL.gold; ctx.fillRect(x + 2, y + h - k * 0.3, (w - 4) * bk.t / CONFIG[bk.kind].build, k * 0.22);
-      }
+    ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    label(t(b.kind), x + w / 2, y + h * 0.4, w * 0.9, '#fff');
+    const bk = b as Barracks;
+    if (!barracksReady(bk)) {
+      ctx.fillStyle = '#20252c'; ctx.fillRect(x + 2, y + h - k * 0.3, w - 4, k * 0.22);
+      ctx.fillStyle = COL.gold; ctx.fillRect(x + 2, y + h - k * 0.3, (w - 4) * bk.t / CONFIG[bk.kind].build, k * 0.22);
     }
     hpBar(x + w / 2, y - k * 0.45, w, b.hp, b.max);
   }
   const wsSt = MAP.structures.find(st => st.kind === 'workshop')!;
-  if (ws.active) {
+  if (ws.active && s.ws === v.mySide) {                      // địch giữ xưởng thì không biết họ có đang nhận thưởng không
     ctx.lineWidth = Math.max(2, k * 0.22); ctx.strokeStyle = COL.gold;
     ctx.strokeRect(wsSt.x * k - k * 0.15, wsSt.y * k - k * 0.15, wsSt.w * k + k * 0.3, wsSt.h * k + k * 0.3);
   }
@@ -226,6 +252,16 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
 
   for (const g of GATES) outlineCell(g, '#20252c', Math.max(2, k * 0.12));
 
+  for (let r = r0; r < r1; r++)                              // sương mù, gộp các ô liền nhau cùng loại trong một hàng
+    for (let c = c0; c < c1;) {
+      const kind = (i: number) => (known[i] === 3 ? 2 : vis[i] ? 0 : 1), f = kind(idx(c, r));
+      let e = c + 1;
+      while (e < c1 && kind(idx(e, r)) === f) e++;
+      if (f) { ctx.fillStyle = f === 2 ? COL.dark0 : COL.dim; ctx.fillRect(c * k, r * k, (e - c) * k, k); }
+      c = e;
+    }
+  for (const side of [1, 2] as const) drawHouse(houseOf(s, side));
+
   if (v.placing && v.hover >= 0) {                           // khung đặt nhà lính: xanh hợp lệ, đỏ không
     const c = colOf(v.hover) - 1, r = rowOf(v.hover) - 1, { w, h } = CONFIG[v.placing];
     ctx.fillStyle = canPlaceBarracks(s, v.mySide, c, r, v.placing) ? 'rgba(43,178,76,.45)' : 'rgba(230,41,50,.45)';
@@ -242,7 +278,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
 
   [...s.units].sort((a, b) => a.y - b.y).forEach(drawUnit);
 
-  flag((MAP.gate.x + MAP.gate.w / 2 - 0.2) * k, (MAP.gate.y + 0.9) * k, COL.side[ws.owner]);
+  if (GATES.some(g => known[g] !== 3)) flag((MAP.gate.x + MAP.gate.w / 2 - 0.2) * k, (MAP.gate.y + 0.9) * k, COL.side[s.ws]);
   for (const i of s.contested) {                             // tranh chấp: viền hai màu và hai cờ trên đầu quân
     const lw = Math.max(2, k * 0.18), d = Math.max(3, k * 0.3);
     ctx.setLineDash([d, d]);
@@ -261,4 +297,44 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     ctx.strokeStyle = COL.side[p.side];
     ctx.beginPath(); ctx.arc(cx, cy, rad, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(1, p.t / CONFIG.captureSeconds)); ctx.stroke();
   }
+}
+
+// ===== Bản đồ nhỏ =====
+const RGB: Record<string, [number, number, number]> = {
+  fog: [42, 49, 59], 0: [255, 255, 255], 1: [185, 207, 255], 2: [255, 194, 198], home1: [214, 225, 255], home2: [255, 222, 225],
+};
+let land: ImageData | null = null;
+const landCv = document.createElement('canvas');
+
+// alerts: công trình mình vừa bị đánh, nhấp nháy đỏ.
+export function drawMini(cv: HTMLCanvasElement, s: State, v: View, alerts: Building[]) {
+  const g = cv.getContext('2d')!, { vis, known } = s.fog[v.mySide];
+  const w = Math.round(cv.clientWidth * v.dpr), h = Math.round(cv.clientHeight * v.dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  if (!land) { landCv.width = C; landCv.height = R; land = new ImageData(C, R); }
+  for (let i = 0; i < N; i++) {
+    const home = homeSide(colOf(i)), dim = known[i] === 3 || vis[i] ? 1 : 0.62;
+    const [r, gr, b] = RGB[known[i] === 3 ? 'fog' : home ? 'home' + home : s.owner[i]];
+    land.data.set([r * dim, gr * dim, b * dim, 255], i * 4);
+  }
+  landCv.getContext('2d')!.putImageData(land, 0, 0);
+  const kx = w / C, ky = h / R;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(landCv, 0, 0, w, h);
+  const box = (b: { x: number; y: number; w: number; h: number }, color: string) => { g.fillStyle = color; g.fillRect(b.x * kx, b.y * ky, b.w * kx, b.h * ky); };
+  for (const st of MAP.structures)
+    if (st.kind !== 'house' && known[idx(st.x, st.y + st.h)] !== 3) box(st, st.kind === 'workshop' ? COL.dark[s.ws] : COL.mine);
+  for (const b of s.buildings) box(b, b.kind === 'house' ? COL.side[b.side] : COL.barracks[b.side]);
+  if ((performance.now() / 250 | 0) % 2) for (const b of alerts) box({ x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 }, '#ff1f2d');
+  for (const u of s.units) {
+    if (u.hp <= 0) continue;
+    const hero = u.kind === 'hero', d = (hero ? 5 : 3) * v.dpr;
+    if (hero) { g.fillStyle = '#20252c'; g.fillRect(u.x * kx - d / 2 - v.dpr, u.y * ky - d / 2 - v.dpr, d + 2 * v.dpr, d + 2 * v.dpr); }
+    g.fillStyle = hero ? COL.mine : COL.side[u.side];
+    if (hero && u.side !== v.mySide) g.fillStyle = COL.side[u.side];
+    g.fillRect(u.x * kx - d / 2, u.y * ky - d / 2, d, d);
+  }
+  const o = viewOrigin(v), k = v.cell;                        // khung vùng đang nhìn
+  g.lineWidth = Math.max(1, 1.5 * v.dpr); g.strokeStyle = '#ff9d00';
+  g.strokeRect(o.x / k * kx, o.y / k * ky, v.w / k * kx, v.h / k * ky);
 }

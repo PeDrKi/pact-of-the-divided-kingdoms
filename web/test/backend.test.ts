@@ -7,6 +7,7 @@ import { handleApi } from '../backend/api.ts';
 import { SIGNUP_LIMIT, ipKey, leaderboard, playerByToken, recordMatch, type Player } from '../backend/db.ts';
 import { nodeSql, openDb } from '../backend/node/sql.ts';
 import { GameRoom, TICK_MS, type Conn } from '../backend/room.ts';
+import { C, R } from '../shared/core.ts';
 import { PROTOCOL, RECONNECT_S, type MatchRecord, type PlayerCreated } from '../shared/protocol.ts';
 
 const MIGRATIONS = path.join(import.meta.dirname, '../backend/migrations');
@@ -94,8 +95,10 @@ test('Phòng PvP: hai người vào, người thứ ba bị từ chối, rớt m
   await room.message(b, 'không phải JSON');
   await wait(TICK_MS * 6);
   const snaps = inbox[0].map(d => JSON.parse(d)).filter(m => m.t === 'snap');
-  assert.ok(snaps.length >= 3 && snaps[0].own?.length === 96 * 48, 'ảnh chụp đầu có bản đồ chủ đất');
-  assert.ok(room.s!.heroes[2].x < 80.5, 'Garran đi sang trái theo lệnh');
+  assert.ok(snaps.length >= 3 && snaps[0].own?.length === C * R, 'ảnh chụp đầu có bản đồ chủ đất');
+  assert.ok(snaps.every(m => m.me === 1 && m.units.every((u: unknown[]) => u[2] === 1) && m.house[1] === 0), 'không gửi quân và máu nhà địch còn trong sương mù');
+  assert.ok(inbox[1].map(d => JSON.parse(d)).filter(m => m.t === 'snap').every(m => m.me === 2), 'mỗi người nhận ảnh chụp của phe mình');
+  assert.ok(room.s!.heroes[2].x < 123.5, 'Garran đi sang trái theo lệnh');
 
   // Rớt mạng: chưa xử thua ngay, vào lại bằng mã giữ chỗ thì đấu tiếp
   const seatB = JSON.parse(inbox[1][0]).seat as string;

@@ -3,7 +3,7 @@
 import type { Cmd, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;

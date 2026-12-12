@@ -224,3 +224,14 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 - **Giới hạn quân:** mỗi thợ mỏ, lính, học sĩ chiếm 1 chỗ, kể cả quân đang chờ trong hàng; vua không tính. Hết chỗ thì báo "Hết chỗ ở". `popCap`, `popUsed` trong core.ts. Nhà bị phá chỉ mất chỗ, quân không chết.
 - **Thư viện (B+3):** 80 vàng, xây 8 giây, 3×3 ô, máu 60, mỗi phe 1 cái. **Học sĩ (T+3):** 30 vàng, 4 giây, chiếm 1 chỗ dân, ở trong thư viện (chỉ là số `s.scholars`), mỗi người +0,25 Tri thức/giây, tối đa bằng cấp vương quốc. Thư viện bị phá thì mất hết học sĩ.
 - **Bot:** xây thêm nhà dân khi còn ≤ 1 chỗ; Vừa và Khó xây thư viện khi có 2 quân và nuôi học sĩ theo cấp. Thử bot tự chơi với người chơi đứng yên: Vừa phá nhà khoảng 9 phút, Khó khoảng 8 phút, Dễ chưa phá xong sau 10 phút.
+
+### Bản đồ 144 × 72, camera, bản đồ nhỏ và sương mù · 12/12/2026
+
+**Người tạo game chốt 12/12/2026.** PROTOCOL lên 8: phải deploy Cloudflare trước khi gộp. Chưa làm tài nguyên trung lập.
+- **Bản đồ:** 144 × 72 ô, chia 36/72/36 cột (`MAP`). Nhà, mỏ, Xưởng Cổ giữ kích thước, dời vị trí theo tỉ lệ 1,5. Chiếm một ô còn **3 giây** (`CONFIG.captureSeconds`). Từ vùng nhà tới hết hai ô cổng phải chiếm 37 ô, riêng tới ô cổng gần là 36 ô.
+- **Camera:** bám vua, cạnh ô 24/32/48 px (lăn chuột), mặc định 32. Bấm hoặc kéo bản đồ nhỏ để xem chỗ khác; Space hoặc đi WASD thì về lại vua. Vua gục thì camera đứng yên.
+- **Bản đồ nhỏ** góc dưới phải, 216 × 108 px, cũng bị sương mù che. Chuột phải: nhóm đang chọn giữ tuyến tại đó. Công trình mình bị đánh ngoài khung nhìn thì nhấp nháy đỏ 3 giây.
+- **Sương mù:** mở trận chỉ thấy vùng nhà mình và khối của hai nhà chính. Mỏ, Xưởng Cổ, đất, nhà của địch hiện khi vào tầm nhìn, ra ngoài thì giữ hình lần cuối (mờ đi). Quân địch chỉ hiện khi đang trong tầm nhìn. Máu nhà địch chỉ biết khi đã nhìn thấy, sau đó giữ số lần cuối. Luôn biết phe nào giữ Xưởng Cổ (`s.ws`). Vàng, dân, Tri thức, cấp của địch bị ẩn. Hết trận thì mở hết.
+- **Tầm nhìn (ô):** vua, kỵ binh 9; cung thủ 8; lính khiên, lính giáo, lính mở đất, máy phá thành 7; thợ mỏ 5 (`UNIT.sight`); nhà chính 12, công trình khác 8, đất nối về nhà thêm 2 ô xung quanh (`CONFIG.sight`).
+- **Cách làm:** `updateFog` cập nhật tầm nhìn và trí nhớ mỗi nhịp; `snapshot(s, phe, full)` tạo ảnh chụp riêng cho từng phe, chỉ có những gì phe đó biết; đất gửi theo ô vừa đổi. PvP, chơi một mình và bot đều dựng lại trận từ ảnh chụp này, nên không bên nào đọc được phần bị che. Trong `main.ts`, `sim` là trận thật khi chơi một mình, `state` là phần người chơi thấy.
+- **Thử bot với người chơi đứng yên (giả lập):** Khó phá nhà khoảng 6 phút, Vừa khoảng 9 phút rưỡi, Dễ khoảng 11 phút.
