@@ -3,7 +3,7 @@
 import type { Cmd, Group, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
@@ -13,6 +13,11 @@ export type ClientMsg =
   | { t: 'auth'; token: string }
   | { t: 'move'; dx: number; dy: number }
   | { t: 'build'; c: number; r: number; b?: Works }      // b: nhà lính (mặc định), nhà dân hoặc thư viện
+  | { t: 'build'; c: number; r: number; b: 'gate'; v: 0 | 1 }   // v = 1: cổng dọc
+  | { t: 'wall'; a: number; z: number }                  // đoạn tường từ ô a tới ô z
+  | { t: 'tower'; do: 'in'; c: number; u: number[] }     // c: ô gốc của tháp; u: cung thủ đi vào
+  | { t: 'tower'; do: 'out' | 'up'; c: number }
+  | { t: 'mine'; k: number; u: number[] }                // điều thợ mỏ sang mỏ số k
   | { t: 'recruit'; kind: Recruit; g: Group }            // g: nhóm 1–5
   | { t: 'order'; c: Cmd; g: Group; cell?: number }      // cả nhóm; hold không có cell: giữ tại chỗ
   | { t: 'order'; c: Cmd; u: number[]; cell?: number }   // đúng những quân này (id)

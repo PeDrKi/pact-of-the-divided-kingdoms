@@ -246,3 +246,15 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 - **Bảng chia nhóm (phím N, thẻ "Nhóm quân"):** 5 cột nhóm và cột chưa có nhóm. Kéo lính sang cột khác, hoặc bấm chọn nhiều lính rồi bấm tên nhóm; bấm cờ để đổi chỉ huy.
 - **Cách làm:** mỗi quân nhớ lệnh riêng `u.cmd`; `s.orders[phe][nhóm]` là lệnh chung cho quân tuyển sau. Tin nhắn `order` gửi `g` (cả nhóm) hoặc `u` (danh sách id); thêm `group` và `lead`.
 - **Bot** vẫn dùng nhóm 1 và 2 và cũng có chỉ huy. Giả lập với người chơi đứng yên: Khó phá nhà khoảng 5 phút rưỡi, Vừa khoảng 9 phút rưỡi, Dễ khoảng 10 phút.
+
+### Phòng thủ và mỏ vàng có hạn · 12/12/2026
+
+**Người tạo game chốt 12/12/2026.** PROTOCOL lên 10: phải deploy Cloudflare trước khi gộp. Số nằm ở `CONFIG.wall`, `gate`, `tower`, `homeMine`, `fieldMine`, `softHit`.
+- **Mỏ có hạn:** mỏ nhà 2.500 vàng, thêm 4 mỏ ở vùng giao chiến (68, 20), (120, 20), (68, 80), (120, 80), mỗi mỏ 1.500 vàng. Chỉ đào được mỏ ở vùng giao chiến khi có đất nối về nhà sát bên. Mỏ cạn thì thợ tự sang mỏ gần nhất đào được; chọn thợ mỏ rồi chuột phải vào mỏ để tự điều. Vua cũng đào được các mỏ này.
+- **Thợ xây (T+4):** 30 vàng, 4 giây, máu 5, chiếm 1 chỗ dân, ra từ nhà dân, tự tìm công trình phòng thủ chưa xong. Nhiều thợ xây thì nhanh hơn. Nhà dân, nhà lính, thư viện vẫn tự xây.
+- **Tường (B+0+1, kéo chuột):** 5 vàng một ô, máu 60, xây 2 giây. **Cổng (B+0+2, R để xoay):** 2 ô, 20 vàng, máu 100, xây 4 giây; đặt đè lên tường được; chỉ phe mình đi qua. Đặt trên đất của mình đang nối về nhà. Móng bắt đầu với 10% máu. Tường, cổng, tháp của mình không cắt đường nối đất. Giới hạn kỹ thuật 200 đoạn tường và cổng mỗi phe.
+- **Tháp (B+0+3):** 60 vàng, 2×2, máu 100, xây 8 giây, tối đa 4. Chọn cung thủ rồi chuột phải vào tháp. Bắn xa 7 ô, cung thủ bên trong không bị đánh trúng, tháp sập thì ra ngoài. Nâng cấp 80 vàng + 40 Tri thức, vương quốc cấp 2, 10 giây: chứa 2 cung thủ, +50 máu. Bấm tháp hoặc thẻ "Phòng thủ" để nâng cấp và cho ra.
+- **Lính thường và vua đánh công trình chỉ nửa sát thương**, máy phá thành giữ nguyên. Quân địch hết đường đi thì phá tường chắn lối.
+- **Bot:** xây tháp quanh nhà (Dễ 1, Vừa 2, Khó 3), số thợ mỏ 3/5/6, lính mở đất mở đường tới mỏ ở vùng giao chiến, vua ở lại đào tới khi có tháp và 4 quân, về đánh khi nhà bị tấn công. Bot chưa xây tường.
+- **Giả lập:** với người chơi đứng yên, Khó phá nhà khoảng 5 phút rưỡi, Vừa khoảng 9 phút, Dễ khoảng 12 phút rưỡi. Với người chơi không chiếm đất, chỉ đào vàng rồi đánh thẳng: trước đây thắng 9/9 trận sau 197 đến 274 giây, giờ thắng 7/9 sau 260 đến 374 giây.
+- **Chưa làm:** sửa chữa công trình.
