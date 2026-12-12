@@ -1,6 +1,6 @@
 // Một phòng PvP, không phụ thuộc nền tảng. Lớp chạy (Cloudflare Durable Object hoặc Node) chỉ cung cấp
 // danh sách kết nối, bộ hẹn giờ và database qua `RoomHost`; mọi luật nằm ở shared/core.ts.
-import { applyInput, createState, other, snapshot, step, type Side, type State } from '../shared/core.ts';
+import { applyInput, createState, other, snapshot, step, updateFog, type Side, type State } from '../shared/core.ts';
 import { PROTOCOL, RECONNECT_S, type MatchRecord, type ServerMsg } from '../shared/protocol.ts';
 import type { Player } from './db.ts';
 
@@ -26,7 +26,7 @@ export class GameRoom {
   host: RoomHost;
   s: State | null = null;
   timer: unknown = null;
-  ownerVer = -1;
+  full = [true, true, true];         // phe cần nhận lại cả bản đồ đất ở ảnh chụp kế tiếp
   sent = [0, 0, 0];
   ids: [null, number | null, number | null] = [null, null, null];
   startedAt = 0;
@@ -68,7 +68,7 @@ export class GameRoom {
     this.sendNames();
     if (back) {
       this.away[conn.side] = 0;
-      this.ownerVer = -1;                          // ảnh chụp kế tiếp gửi lại cả bản đồ chủ đất
+      this.full[conn.side] = true;
       conn.send(JSON.stringify({ t: 'start' } satisfies ServerMsg));
       this.broadcast({ t: 'away', side: conn.side, s: 0 });
       return;
@@ -108,7 +108,7 @@ export class GameRoom {
 
   private start() {
     this.s = createState();
-    this.ownerVer = -1;
+    this.full = [true, true, true];
     this.startedAt = Date.now();
     this.away = [0, 0, 0];
     for (const c of this.host.conns()) this.ids[c.side] = c.player?.id ?? null;
@@ -120,10 +120,12 @@ export class GameRoom {
     const s = this.s!;
     step(s, TICK_MS / 1000);
     for (const sd of [1, 2] as Side[])
-      if (this.away[sd] && s.time >= this.away[sd] && !s.winner) { s.winner = other(sd); s.forfeit = true; }
-    const withOwner = this.ownerVer !== s.ownerVer;
-    this.ownerVer = s.ownerVer;
-    this.broadcast({ t: 'snap', ...snapshot(s, withOwner) });
+      if (this.away[sd] && s.time >= this.away[sd] && !s.winner) { s.winner = other(sd); s.forfeit = true; updateFog(s); }
+    for (const sd of [1, 2] as Side[]) {            // sương mù: mỗi phe một ảnh chụp riêng, chỉ có những gì phe đó thấy
+      const data = JSON.stringify({ t: 'snap', ...snapshot(s, sd, this.full[sd]) } satisfies ServerMsg);
+      this.full[sd] = false;
+      for (const c of this.host.conns()) if (c.side === sd) c.send(data);
+    }
     if (Math.round(s.time * 1000) % 1000 < TICK_MS) this.sent = [0, 0, 0];
     if (s.winner) this.finish();
   }

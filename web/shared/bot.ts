@@ -1,8 +1,9 @@
 // Bot đấu một mình: điều khiển phe Stoneford chỉ qua applyInput, như một người chơi thật.
-// Chạy ở trình duyệt khi chơi một mình; không đụng tới PvP.
+// Chạy ở trình duyệt khi chơi một mình; không đụng tới PvP. Bot cũng bị sương mù che: về đất và quân địch
+// nó chỉ đọc `eyes`, trạng thái dựng lại từ ảnh chụp của phe nó; trạng thái thật chỉ dùng cho quân và nhà của chính nó.
 import {
-  C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, canCapture, canPlaceBarracks, center, createState,
-  TECH, allWorks, dist, hasTech, houseOf, idx, popCap, popUsed, step,
+  C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, applySnapshot, canCapture, canPlaceBarracks, center, createState,
+  TECH, allWorks, dist, hasTech, houseOf, idx, popCap, popUsed, snapshot, step,
 } from './core.ts';
 import type { Recruit, Side, State, Tech, Works } from './core.ts';
 
@@ -21,19 +22,21 @@ const SIDE: Side = 2, FOE: Side = 1;
 const THINK = 0.5;                       // giây giữa hai lần bot nghĩ
 const MINERS = 3;                        // tuyển thêm thợ cho đủ số này trước khi ra quân
 const PIONEERS = 2;                      // lính mở đất giữ ở nhóm 2, chiếm ô cùng quốc vương
-const MINE_SPOT = idx(84, 37);           // ô sát mỏ Stoneford, vua đứng đây để đào
+const MINE_SPOT = idx(127, 56);           // ô sát mỏ Stoneford, vua đứng đây để đào
 
-export interface Bot { level: Level; think: number; nextWave: number; wave: number; attacking: boolean; mix: number; claim: number }
+export interface Bot { level: Level; think: number; nextWave: number; wave: number; attacking: boolean; mix: number; claim: number; eyes: State; first: boolean }
 
 export function createBot(s: State, level: Level): Bot {
   s.goldMult[SIDE] = LEVELS[level].gold;
-  return { level, think: 0, nextWave: LEVELS[level].wave, wave: 0, attacking: false, mix: 0, claim: -1 };
+  return { level, think: 0, nextWave: LEVELS[level].wave, wave: 0, attacking: false, mix: 0, claim: -1, eyes: createState(), first: true };
 }
 
 // Gọi mỗi nhịp trước step(). Quốc vương đi mỗi nhịp; các quyết định khác nửa giây một lần.
 export function botTick(s: State, b: Bot, dt: number) {
   if (s.winner) return;
-  steerHero(s);
+  applySnapshot(b.eyes, snapshot(s, SIDE, b.first));
+  b.first = false;
+  steerHero(s, b.eyes);
   if ((b.think -= dt) > 0) return;
   b.think = THINK;
   economy(s, b);
@@ -43,9 +46,9 @@ export function botTick(s: State, b: Bot, dt: number) {
 const send = (s: State, m: Record<string, unknown>) => applyInput(s, SIDE, m);
 
 // Mở trận: vua đứng đào ở mỏ tới khi có nhà lính. Sau đó chiếm dần hàng cổng về phía Xưởng Cổ, rồi cắt tuyến người chơi.
-function steerHero(s: State) {
+function steerHero(s: State, eyes: State) {
   const h = s.heroes[SIDE];
-  const goal = h.hp <= 0 ? -1 : s.barracks[SIDE] ? captureTarget(s) : MINE_SPOT;
+  const goal = h.hp <= 0 ? -1 : s.barracks[SIDE] ? captureTarget(eyes) : MINE_SPOT;
   if (goal < 0) { send(s, { t: 'move', dx: 0, dy: 0 }); return; }
   const p = center(goal), dx = p.x - h.x, dy = p.y - h.y, dead = 0.15;
   send(s, { t: 'move', dx: Math.abs(dx) > dead ? dx : 0, dy: Math.abs(dy) > dead ? dy : 0 });
@@ -84,15 +87,15 @@ function economy(s: State, b: Bot) {
     const spot = gold >= CONFIG[kind].cost && worksSpot(s, kind, near);
     if (spot) send(s, { t: 'build', c: spot[0], r: spot[1], b: kind });
   };
-  if (!huts.length) return build('hut', idx(82, 36));
+  if (!huts.length) return build('hut', idx(125, 54));
   const building = huts.some(h => h.t < CONFIG.hut.build);
-  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(80, 40)); return; }
+  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(123, 58)); return; }
   if (count('miner') < MINERS) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
-  if (!bk) return build('barracks', idx(78, 26));
+  if (!bk) return build('barracks', idx(116, 38));
   if (bk.queue.length >= 2) return;
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
   if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
-    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(78, 33)); }
+    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(124, 48)); }
     else if (count('scholar') + s.scholars[SIDE] < s.level[SIDE] && gold >= UNIT.scholar.cost!) send(s, { t: 'recruit', kind: 'scholar' });
   }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
@@ -125,14 +128,14 @@ function worksSpot(s: State, kind: Works, near: number): [number, number] | null
 // Giữa hai đợt: giữ quân trước nhà. Tới giờ: cả đội tiến sang nhà người chơi.
 // Nhà bị đánh khi không có đợt nào đang đi: đồn trú.
 function army(s: State, b: Bot) {
-  const claim = captureTarget(s);                                          // nhóm 2: lính mở đất đứng chiếm ô
+  const claim = captureTarget(b.eyes);                                          // nhóm 2: lính mở đất đứng chiếm ô
   if (claim >= 0 && claim !== b.claim && s.units.some(u => u.side === SIDE && u.group === 2)) {
     b.claim = claim;
     send(s, { t: 'order', c: 'hold', g: 2, cell: claim });
   }
   const mine = s.units.filter(u => u.side === SIDE && u.group === 1 && u.hp > 0);
   const house = houseOf(s, SIDE), foeHouse = houseOf(s, FOE);
-  const threat = s.units.some(u => u.side === FOE && u.hp > 0 && dist(u, { x: house.x + house.w / 2, y: house.y + house.h / 2 }) < 10);
+  const threat = b.eyes.units.some(u => u.side === FOE && u.hp > 0 && dist(u, { x: house.x + house.w / 2, y: house.y + house.h / 2 }) < 10);
   const cmd = s.orders[SIDE][1].c;
 
   if (b.attacking && mine.length === 0) { b.attacking = false; b.nextWave = s.time + LEVELS[b.level].wave; }

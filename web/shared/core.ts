@@ -26,7 +26,13 @@ export interface Unit extends Point {
 export interface Msg { key: string; vars: Record<string, string | number>; t: number }
 export interface Occ { n: [number, number, number]; still: [number, number, number]; rate: [number, number, number] }
 export interface PerSide<T> { 1: T; 2: T }
+// Sương mù của một phe. known: đất lần cuối nhìn thấy (0/1/2, 3 là chưa từng thấy); changed: ô known vừa đổi, chờ gửi đi.
+export interface Fog {
+  vis: Uint8Array; land: Uint8Array; known: Uint8Array; changed: number[];   // vis: đang thấy; land: phần thấy nhờ đất nối về nhà
+  works: Map<number, WorksTuple>; house: HouseTuple | 0;                    // công trình và nhà chính địch lần cuối nhìn thấy
+}
 export interface State {
+  fog: PerSide<Fog>; ws: 0 | Side;                 // ws: phe đang giữ Xưởng Cổ, cả hai bên luôn biết
   owner: Uint8Array; blocked: Uint8Array;
   linked: PerSide<Uint8Array>; route: PerSide<number[] | null>;
   progress: Map<number, { side: Side; t: number }>;
@@ -38,12 +44,12 @@ export interface State {
   goldMult: PerSide<number>;   // độ khó khi đấu bot; PvP luôn là 1
   level: PerSide<number>; upT: PerSide<number>;   // cấp vương quốc 1–3; upT > 0: đang nâng, số giây đã chờ
   techs: PerSide<number>;                         // nâng cấp đã nghiên cứu, bit theo TECHS
-  nextId: number; ownerVer: number; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
+  nextId: PerSide<number>; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
 }
 
 // ===== Dữ liệu chỉnh khi thử chơi =====
 export const CONFIG = {
-  captureSeconds: 4,   // GDD v0.3: đứng yên đủ 4 giây để chiếm ô
+  captureSeconds: 3,   // người tạo game chốt 12/12/2026 cùng bản đồ 144 × 72 (trước là 4)
   footHalf: 0.3,       // nửa cạnh hộp va chạm quanh điểm tiếp đất, tính bằng ô
   baseKnowledge: 1,    // Tri thức/giây
   workshopBonus: 0.5,  // Tri thức/giây thêm khi giữ Xưởng Cổ hợp lệ
@@ -57,6 +63,7 @@ export const CONFIG = {
   // Thư viện: mỗi phe 1 cái, đào tạo học sĩ (+0,25 Tri thức/giây mỗi người, tối đa bằng cấp vương quốc).
   library: { cost: 80, build: 8, w: 3, h: 3, hp: 60, know: 0.25 },
   houseHp: 200,        // phá nhà chính đối phương là thắng
+  sight: { house: 12, works: 8, land: 2 },   // tầm nhìn (ô) của nhà chính, công trình, đất nối về nhà; quân xem UNIT.sight
   queueMax: 5,
   backMult: 1.5,       // đánh vào sau lưng: x1,5, làm tròn lên
   shieldFront: 0.5,    // lính khiên chặn một nửa sát thương tầm xa từ phía trước, ít nhất vẫn mất 1
@@ -84,28 +91,28 @@ export const TECH: Record<Tech, { cost: number; level: number; need?: Tech; kind
 export const TECHS = Object.keys(TECH) as Tech[];   // thứ tự bit, chỉ thêm vào cuối
 
 interface UnitStats {
-  hp: number; speed: number; cost?: number; train?: number; captures?: boolean;
+  hp: number; speed: number; sight: number; cost?: number; train?: number; captures?: boolean;
   attack?: number; windup?: number; cooldown?: number; range?: number; aggro?: number; leash?: number; respawn?: number;
   ranged?: boolean; level?: number; siege?: boolean;   // level: cấp vương quốc cần để tuyển; siege: chỉ đánh công trình
 }
 // Quốc vương tự đánh địch sát bên, người chơi lo di chuyển. Lính khiên là quân cận chiến, Tấn công 1 theo GDD.
 // Chỉ quốc vương và lính mở đất chiếm được ô (người tạo game chốt 11/12/2026).
 export const UNIT: Record<Kind, UnitStats> = {
-  hero:    { hp: 30, speed: 5, captures: true, attack: 3, windup: 0.35, cooldown: 1, range: 0.9, respawn: 20 },
-  miner:   { cost: 25, train: 3, hp: 5, speed: 3 },
-  soldier: { cost: 60, train: 5, hp: 10, speed: 3.5,
+  hero:    { hp: 30, speed: 5, sight: 9, captures: true, attack: 3, windup: 0.35, cooldown: 1, range: 0.9, respawn: 20 },
+  miner:   { cost: 25, train: 3, hp: 5, speed: 3, sight: 5 },
+  soldier: { cost: 60, train: 5, hp: 10, speed: 3.5, sight: 7,
              attack: 1, windup: 0.35, cooldown: 1, range: 0.9, aggro: 4, leash: 6 },
-  archer:  { cost: 75, train: 6, hp: 6, speed: 3.5, ranged: true,
+  archer:  { cost: 75, train: 6, hp: 6, speed: 3.5, sight: 8, ranged: true,
              attack: 2, windup: 0.5, cooldown: 1.5, range: 5, aggro: 6, leash: 6 },
-  pioneer: { cost: 50, train: 4, hp: 6, speed: 4, captures: true },   // lính mở đất: không đánh, chỉ chiếm ô
+  pioneer: { cost: 50, train: 4, hp: 6, speed: 4, sight: 7, captures: true },   // lính mở đất: không đánh, chỉ chiếm ô
   // Mở khi vương quốc cấp 2 (lính giáo, kỵ binh) và cấp 3 (máy phá thành), người tạo game chốt 11/12/2026.
-  spearman: { cost: 45, train: 4, hp: 7, speed: 3, level: 2,
+  spearman: { cost: 45, train: 4, hp: 7, speed: 3, sight: 7, level: 2,
               attack: 2, windup: 0.35, cooldown: 1.5, range: 1.5, aggro: 4, leash: 6 },
-  cavalry:  { cost: 90, train: 6, hp: 8, speed: 6, level: 2,
+  cavalry:  { cost: 90, train: 6, hp: 8, speed: 6, sight: 9, level: 2,
               attack: 2, windup: 0.35, cooldown: 1, range: 0.9, aggro: 5, leash: 8 },
-  ram:      { cost: 150, train: 10, hp: 20, speed: 1.5, level: 3, siege: true,
+  ram:      { cost: 150, train: 10, hp: 20, speed: 1.5, sight: 7, level: 3, siege: true,
               attack: 8, windup: 1, cooldown: 2, range: 0.9, aggro: 6, leash: 8 },
-  scholar:  { cost: 30, train: 4, hp: 1, speed: 0 },   // học sĩ: không ra bản đồ, chỉ là số trong thư viện
+  scholar:  { cost: 30, train: 4, hp: 1, speed: 0, sight: 0 },   // học sĩ: không ra bản đồ, chỉ là số trong thư viện
 };
 export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer', 'spearman', 'cavalry', 'ram', 'scholar'];
 export const RECRUITS = KINDS.slice(1) as Recruit[];
@@ -133,19 +140,19 @@ export const houseMax = (level: number) => CONFIG.houseHp + CONFIG.kingdom.slice
 export const FACE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const faceOf = (dx: number, dy: number) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : (dy >= 0 ? 1 : 3));
 
-// Bố cục lấy từ ban-do/pdk-blockout-96x48.png. Tọa độ là ô, gốc ở góc trên trái.
+// Bố cục theo ban-do/pdk-blockout-96x48.png, dời vị trí theo tỉ lệ 1,5 (người tạo game chốt 12/12/2026). Tọa độ là ô, gốc ở góc trên trái.
 export const MAP = {
-  cols: 96, rows: 48,
-  zones: [24, 48, 24],                 // nhà Valewatch | giao tranh | nhà Stoneford
+  cols: 144, rows: 72,
+  zones: [36, 72, 36],                 // nhà Valewatch | giao tranh | nhà Stoneford
   structures: [
-    { id: 'house1',   kind: 'house',    side: 1, x: 7,  y: 13, w: 7, h: 7 },
-    { id: 'house2',   kind: 'house',    side: 2, x: 82, y: 13, w: 7, h: 7 },
-    { id: 'mine1',    kind: 'mine',     side: 1, x: 7,  y: 36, w: 4, h: 4 },
-    { id: 'mine2',    kind: 'mine',     side: 2, x: 85, y: 36, w: 4, h: 4 },
-    { id: 'workshop', kind: 'workshop', side: 0, x: 46, y: 24, w: 4, h: 4 },
+    { id: 'house1',   kind: 'house',    side: 1, x: 12,  y: 21, w: 7, h: 7 },
+    { id: 'house2',   kind: 'house',    side: 2, x: 125, y: 21, w: 7, h: 7 },
+    { id: 'mine1',    kind: 'mine',     side: 1, x: 12,  y: 55, w: 4, h: 4 },
+    { id: 'mine2',    kind: 'mine',     side: 2, x: 128, y: 55, w: 4, h: 4 },
+    { id: 'workshop', kind: 'workshop', side: 0, x: 70,  y: 37, w: 4, h: 4 },
   ] as const,
-  gate: { x: 47, y: 28, w: 2 },        // cổng 2 ô cho công bằng: lưới 96 cột không có ô chính giữa
-  spawn: { 1: { x: 15.5, y: 16.5 }, 2: { x: 80.5, y: 16.5 } } as PerSide<Point>,
+  gate: { x: 71, y: 41, w: 2 },        // cổng 2 ô cho công bằng: số cột chẵn nên không có ô chính giữa
+  spawn: { 1: { x: 20.5, y: 24.5 }, 2: { x: 123.5, y: 24.5 } } as PerSide<Point>,
 };
 
 // ===== Lưới =====
@@ -175,8 +182,12 @@ function neighbors(i: number) {
 }
 
 // ===== Trạng thái =====
+const newFog = (): Fog => ({
+  vis: new Uint8Array(N), land: new Uint8Array(N), known: new Uint8Array(N).fill(3), changed: [], works: new Map(), house: 0,
+});
 export function createState(): State {
   const s: State = {
+    fog: { 1: newFog(), 2: newFog() }, ws: 0,
     owner: new Uint8Array(N), blocked: new Uint8Array(N),
     linked: { 1: new Uint8Array(N), 2: new Uint8Array(N) }, route: { 1: null, 2: null },
     progress: new Map(), contested: new Set(), occ: new Map(),
@@ -187,7 +198,7 @@ export function createState(): State {
     houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false }, goldMult: { 1: 1, 2: 1 },
     level: { 1: 1, 2: 1 }, upT: { 1: 0, 2: 0 }, techs: { 1: 0, 2: 0 },
     orders: { 1: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } }, 2: { 1: { c: 'hold', cell: -1 }, 2: { c: 'hold', cell: -1 } } },
-    nextId: 1, ownerVer: 0, time: 0, winner: 0, forfeit: false, dirty: true,
+    nextId: { 1: 0, 2: 0 }, time: 0, winner: 0, forfeit: false, dirty: true,
   };
   for (let i = 0; i < N; i++) s.owner[i] = homeSide(colOf(i));
   for (const st of MAP.structures) {
@@ -198,6 +209,7 @@ export function createState(): State {
   }
   for (const side of SIDES) s.heroes[side] = addUnit(s, 'hero', side, MAP.spawn[side].x, MAP.spawn[side].y);
   relink(s);
+  updateFog(s);
   return s;
 }
 
@@ -222,6 +234,7 @@ export function relink(s: State) {
       for (const n of neighbors(queue[h]))
         if (!L[n] && !s.blocked[n] && s.owner[n] === side) { L[n] = 1; queue.push(n); }
     s.route[side] = findRoute(s, side);
+    landSight(L, s.fog[side].land);
   }
   s.dirty = false;
 }
@@ -243,6 +256,54 @@ function findRoute(s: State, side: Side) {
   }
   return null;
 }
+
+// ===== Sương mù =====
+// Đất nối về nhà nhìn thêm vài ô xung quanh: loang theo hàng rồi theo cột. Chỉ tính lại khi đất đổi.
+function landSight(linked: Uint8Array, out: Uint8Array) {
+  const d = CONFIG.sight.land, row = new Uint8Array(N);
+  for (let i = 0; i < N; i++)
+    if (linked[i]) for (let c = Math.max(0, colOf(i) - d); c <= Math.min(C - 1, colOf(i) + d); c++) row[idx(c, rowOf(i))] = 1;
+  out.fill(0);
+  for (let i = 0; i < N; i++)
+    if (row[i]) for (let r = Math.max(0, rowOf(i) - d); r <= Math.min(R - 1, rowOf(i) + d); r++) out[idx(colOf(i), r)] = 1;
+}
+
+// Những ô một phe đang thấy: tâm ô nằm trong tầm nhìn của quân, công trình, hoặc gần đất nối về nhà. Hết trận thì thấy hết.
+function look(s: State, side: Side) {
+  const { vis, land } = s.fog[side];
+  if (s.winner) { vis.fill(1); return; }
+  vis.set(land);
+  const circle = (x: number, y: number, w: number, h: number, d: number) => {
+    for (let r = Math.max(0, Math.floor(y - d)); r <= Math.min(R - 1, Math.floor(y + h + d)); r++)
+      for (let c = Math.max(0, Math.floor(x - d)); c <= Math.min(C - 1, Math.floor(x + w + d)); c++) {
+        const dx = c + 0.5 - clamp(c + 0.5, x, x + w), dy = r + 0.5 - clamp(r + 0.5, y, y + h);
+        if (dx * dx + dy * dy <= d * d) vis[idx(c, r)] = 1;
+      }
+  };
+  for (const u of s.units) if (u.side === side && u.hp > 0) circle(u.x, u.y, 0, 0, UNIT[u.kind].sight);
+  for (const b of s.buildings) if (b.side === side) circle(b.x, b.y, b.w, b.h, b.kind === 'house' ? CONFIG.sight.house : CONFIG.sight.works);
+}
+
+const boxSeen = (vis: Uint8Array, b: { x: number; y: number; w: number; h: number }) => {
+  for (let r = b.y; r < b.y + b.h; r++) for (let c = b.x; c < b.x + b.w; c++) if (vis[idx(c, r)]) return true;
+  return false;
+};
+
+// Cập nhật tầm nhìn và trí nhớ của hai phe. Gọi cuối mỗi nhịp, và sau khi xử thua ngoài step().
+export function updateFog(s: State) {
+  s.ws = workshopState(s).owner;
+  for (const side of SIDES) {
+    const f = s.fog[side], foe = houseOf(s, other(side));
+    look(s, side);
+    for (let i = 0; i < N; i++)
+      if (f.vis[i] && f.known[i] !== s.owner[i]) { f.known[i] = s.owner[i]; f.changed.push(i); }
+    for (const [k, [kind, , x, y]] of f.works) if (boxSeen(f.vis, { x, y, ...boxOf(WORKS[kind]) })) f.works.delete(k);   // nhìn lại chỗ cũ: quên, rồi ghi cái đang có
+    for (const b of s.buildings)
+      if (b.kind !== 'house' && b.side !== side && boxSeen(f.vis, b)) f.works.set(idx(b.x, b.y), worksTuple(b as Barracks, false));
+    if (boxSeen(f.vis, foe)) f.house = [foe.hp, foe.max];
+  }
+}
+const boxOf = (k: Works) => ({ w: CONFIG[k].w, h: CONFIG[k].h });
 
 export function canCapture(s: State, side: Side, i: number) {
   if (homeSide(colOf(i)) || s.blocked[i] || s.owner[i] === side) return false;
@@ -348,7 +409,7 @@ function followPath(s: State, u: Unit, d: number) {
 // ===== Quân =====
 function addUnit(s: State, kind: Kind, side: Side, x: number, y: number, group: 0 | Group = 0) {
   const u: Unit = {
-    id: s.nextId++, kind, side, x, y, hp: 0, cd: 0, respawn: 0, group, face: side === 1 ? 0 : 2,
+    id: side + 2 * s.nextId[side]++, kind, side, x, y, hp: 0, cd: 0, respawn: 0, group, face: side === 1 ? 0 : 2,
     moving: false, mining: false, returning: false, path: null, hold: null, atk: null, tech: kind === 'hero' ? 0 : s.techs[side],
   };
   u.hp = statOf(u).hp;
@@ -538,7 +599,7 @@ function buildBarracks(s: State, side: Side, c: number, r: number, kind: Works =
 function destroyBarracks(s: State, b: Barracks) {
   for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) s.blocked[idx(x, y)] = 0;
   if (b.kind === 'hut') s.huts[b.side] = s.huts[b.side].filter(v => v !== b);
-  else works(s, b.kind)[b.side] = null;
+  else if (works(s, b.kind)[b.side] === b) works(s, b.kind)[b.side] = null;
   if (b.kind === 'library') s.scholars[b.side] = 0;               // thư viện bị phá: mất hết học sĩ
   s.buildings = s.buildings.filter(v => v !== b);
   s.dirty = true;
@@ -693,7 +754,7 @@ export function step(s: State, dt: number) {
     let p = s.progress.get(i);
     if (!p || p.side !== side) s.progress.set(i, p = { side, t: 0 });
     if (o.still[side]) p.t += dt * o.rate[side];
-    if (p.t >= CONFIG.captureSeconds) { s.owner[i] = side; s.ownerVer++; s.progress.delete(i); s.dirty = true; }
+    if (p.t >= CONFIG.captureSeconds) { s.owner[i] = side; s.progress.delete(i); s.dirty = true; }
   }
   for (const [i, p] of s.progress) {                          // quân rời ô: tiến độ về 0
     const o = s.occ.get(i);
@@ -707,6 +768,7 @@ export function step(s: State, dt: number) {
     const m = s.msg[side];
     if (m && (m.t -= dt) <= 0) s.msg[side] = null;
   }
+  updateFog(s);
 }
 
 // ===== Lệnh từ người chơi: dữ liệu mạng gửi lên, không tin =====
@@ -735,7 +797,7 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
 function toggleEnemyLand(s: State, i: number) {
   if (homeSide(colOf(i)) || s.blocked[i]) return;
   s.owner[i] = s.owner[i] === 2 ? 0 : 2;
-  s.ownerVer++; s.progress.delete(i); s.dirty = true;
+  s.progress.delete(i); s.dirty = true;
 }
 function toggleTestSoldier(s: State, i: number) {
   if (s.blocked[i]) return;
@@ -745,76 +807,77 @@ function toggleTestSoldier(s: State, i: number) {
 }
 function quickLine(s: State) {
   for (let c = Z0; c < MAP.gate.x + MAP.gate.w; c++) s.owner[idx(c, MAP.gate.y)] = 1;
-  s.ownerVer++; s.dirty = true;
+  s.dirty = true;
 }
 
-// ===== Ảnh chụp trạng thái gửi qua mạng =====
+// ===== Ảnh chụp gửi cho một phe: chỉ gồm những gì phe đó được biết =====
 export type UnitTuple = [number, number, Side, number, number, number, [number, number, number] | 0, number, number, number];
-export type BarracksTuple = [number, number, number, number, [number, number][]];
+export type WorksTuple = [number, Side, number, number, number, number, [number, number][]];   // loại (theo WORKS), phe, x, y, giây xây, máu, hàng chờ
+export type HouseTuple = [number, number];   // máu, máu tối đa
 export interface Snapshot {
-  time: number; win: 0 | Side; ff: 0 | 1;
-  units: UnitTuple[];
-  ord: [[Cmd, Cmd], [Cmd, Cmd]];
-  prog: [number, Side, number][];
-  bk: [BarracksTuple | null, BarracksTuple | null]; hut: [BarracksTuple[], BarracksTuple[]];
-  lib: [BarracksTuple | null, BarracksTuple | null]; sch: [number, number];
-  house: [number, number]; gold: [number, number]; know: [number, number];
-  kd: [[number, number, number], [number, number, number]];   // cấp, giây đang nâng, nâng cấp đã có
-  msg: [[string, Msg['vars']] | null, [string, Msg['vars']] | null];
-  own?: string;
+  me: Side; time: number; win: 0 | Side; ff: 0 | 1; ws: 0 | Side;
+  units: UnitTuple[]; works: WorksTuple[]; prog: [number, Side, number][];
+  house: [HouseTuple | 0, HouseTuple | 0];         // 0: nhà chính địch chưa từng nhìn thấy
+  ord: [Cmd, Cmd]; gold: number; know: number; sch: number;
+  kd: [number, number, number];                    // cấp, giây đang nâng, nâng cấp đã có
+  msg: [string, Msg['vars']] | null;
+  own?: string;                                    // cả bản đồ đất đã biết, mỗi ô một chữ số (3: chưa từng thấy)
+  land?: number[];                                 // chỉ các ô vừa đổi: [ô, chủ, ô, chủ, ...]
 }
 
+const WORKS: Works[] = ['barracks', 'hut', 'library'];
 const r2 = (v: number) => Math.round(v * 100) / 100;
-const worksTuple = (b: Barracks | null): BarracksTuple | null =>
-  b && [b.x, b.y, r2(b.t), b.hp, b.queue.map(j => [KINDS.indexOf(j.kind), r2(j.t)] as [number, number])];
-const perSide = <T>(f: (side: Side) => T): [T, T] => [f(1), f(2)];
+const worksTuple = (b: Barracks, queue: boolean): WorksTuple =>
+  [WORKS.indexOf(b.kind), b.side, b.x, b.y, r2(b.t), b.hp, queue ? b.queue.map(j => [KINDS.indexOf(j.kind), r2(j.t)] as [number, number]) : []];
 
-export function snapshot(s: State, withOwner: boolean): Snapshot {
+// full: gửi cả bản đồ đất (ảnh đầu tiên hoặc vào lại trận), còn lại chỉ gửi ô vừa đổi.
+// Mỗi phe chỉ có một nơi nhận: gọi hàm này là lấy đi danh sách ô vừa đổi.
+export function snapshot(s: State, me: Side, full: boolean): Snapshot {
+  const f = s.fog[me], foe = other(me), m = s.msg[me];
   const snap: Snapshot = {
-    time: r2(s.time), win: s.winner, ff: s.forfeit ? 1 : 0,
-    units: s.units.map(u => {
+    me, time: r2(s.time), win: s.winner, ff: s.forfeit ? 1 : 0, ws: s.ws,
+    units: s.units.filter(u => u.side === me || (u.hp > 0 && f.vis[cellOf(u.x, u.y)])).map(u => {
       const a = u.atk ? aim(u, u.atk.target) : null;
       return [u.id, KINDS.indexOf(u.kind), u.side, r2(u.x), r2(u.y), u.hp, a && u.atk ? [r2(u.atk.t), r2(a.x), r2(a.y)] : 0,
-              (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.group << 4), r2(u.respawn), u.tech];
+              (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.side === me ? u.group << 4 : 0), r2(u.respawn), u.tech];
     }),
-    ord: perSide(sd => [s.orders[sd][1].c, s.orders[sd][2].c] as [Cmd, Cmd]),
-    prog: [...s.progress].map(([i, p]) => [i, p.side, r2(p.t)]),
-    bk: perSide(sd => worksTuple(s.barracks[sd])),
-    hut: perSide(sd => s.huts[sd].map(b => worksTuple(b)!)),
-    lib: perSide(sd => worksTuple(s.library[sd])),
-    sch: perSide(sd => s.scholars[sd]),
-    house: perSide(sd => houseOf(s, sd).hp),
-    gold: perSide(sd => r2(s.gold[sd])),
-    know: perSide(sd => r2(s.knowledge[sd])),
-    kd: perSide(sd => [s.level[sd], r2(s.upT[sd]), s.techs[sd]] as [number, number, number]),
-    msg: perSide(sd => { const m = s.msg[sd]; return m && [m.key, m.vars]; }),
+    works: [...allWorks(s, me).map(b => worksTuple(b, true)), ...f.works.values()],
+    prog: [...s.progress].filter(([i]) => f.vis[i]).map(([i, p]) => [i, p.side, r2(p.t)]),
+    house: [0, 0],
+    ord: [s.orders[me][1].c, s.orders[me][2].c],
+    gold: r2(s.gold[me]), know: r2(s.knowledge[me]), sch: s.scholars[me],
+    kd: [s.level[me], r2(s.upT[me]), s.techs[me]],
+    msg: m && [m.key, m.vars],
   };
-  if (withOwner) snap.own = Array.prototype.join.call(s.owner, '');   // mỗi ô một chữ số 0/1/2
+  snap.house[me - 1] = [houseOf(s, me).hp, houseOf(s, me).max];
+  snap.house[foe - 1] = f.house;
+  if (full) snap.own = Array.prototype.join.call(f.known, '');
+  else if (f.changed.length) snap.land = f.changed.flatMap(i => [i, f.known[i]]);
+  f.changed = [];
   return snap;
 }
 
+// Dựng lại trạng thái theo mắt của một phe. Dùng cho PvP, chơi một mình và bot, nên không nơi nào đọc được phần bị che.
+// Nhà chính địch chưa từng thấy thì máu là -1.
 export function applySnapshot(v: State, snap: Snapshot) {
+  const me = snap.me, f = v.fog[me];
   let relinkNeeded = false;
-  if (snap.own) {
-    for (let i = 0; i < N; i++) v.owner[i] = snap.own.charCodeAt(i) - 48;
-    relinkNeeded = true;
+  const learn = (i: number, o: number) => {
+    const owner = o === 3 ? homeSide(colOf(i)) : o;
+    f.known[i] = o;
+    if (v.owner[i] !== owner) { v.owner[i] = owner; relinkNeeded = true; }
+  };
+  if (snap.own) for (let i = 0; i < N; i++) learn(i, snap.own.charCodeAt(i) - 48);
+  if (snap.land) for (let k = 0; k < snap.land.length; k += 2) learn(snap.land[k], snap.land[k + 1]);
+  const same = (w: Building, b: WorksTuple) => w.kind === WORKS[b[0]] && w.side === b[1] && w.x === b[2] && w.y === b[3];
+  for (const cur of v.buildings)                                // dựng lại nhà theo vị trí: thiếu thì xây, thừa thì phá
+    if (cur.kind !== 'house' && !snap.works.some(b => same(cur, b))) { destroyBarracks(v, cur as Barracks); relinkNeeded = true; }
+  for (const b of snap.works) {
+    let cur = v.buildings.find(w => same(w, b)) as Barracks | undefined;
+    if (!cur) { cur = buildBarracks(v, b[1], b[2], b[3], WORKS[b[0]]); relinkNeeded = true; }
+    Object.assign(cur, { t: b[4], hp: b[5], queue: b[6].map(([kk, t]) => ({ kind: KINDS[kk] as Recruit, t, group: 0 })) });
   }
-  SIDES.forEach((sd, k) => {                                   // dựng lại nhà theo vị trí: thiếu thì xây, thừa thì phá
-    const want: [Works, BarracksTuple][] = [
-      ...(snap.bk[k] ? [['barracks', snap.bk[k]] as [Works, BarracksTuple]] : []),
-      ...(snap.lib[k] ? [['library', snap.lib[k]] as [Works, BarracksTuple]] : []),
-      ...snap.hut[k].map(b => ['hut', b] as [Works, BarracksTuple]),
-    ];
-    const same = (w: Barracks, kind: Works, b: BarracksTuple) => w.kind === kind && w.x === b[0] && w.y === b[1];
-    for (const cur of allWorks(v, sd))
-      if (!want.some(([kind, b]) => same(cur, kind, b))) { destroyBarracks(v, cur); relinkNeeded = true; }
-    for (const [kind, b] of want) {
-      let cur = allWorks(v, sd).find(w => same(w, kind, b));
-      if (!cur) { cur = buildBarracks(v, sd, b[0], b[1], kind); relinkNeeded = true; }
-      Object.assign(cur, { t: b[2], hp: b[3], queue: b[4].map(([kk, t]) => ({ kind: KINDS[kk] as Recruit, t, group: 0 })) });
-    }
-    v.scholars[sd] = snap.sch[k];
-  });
+  v.scholars[me] = snap.sch;
   if (relinkNeeded) relink(v);
   const old = new Map(v.units.map(u => [u.id, u]));
   v.units = snap.units.map(([id, k, side, x, y, hp, atk, flags, respawn, tech]) => {
@@ -827,17 +890,14 @@ export function applySnapshot(v: State, snap: Snapshot) {
   });
   for (const u of v.units) if (u.kind === 'hero') v.heroes[u.side] = u;
   v.progress = new Map(snap.prog.map(([i, side, t]) => [i, { side, t }]));
-  SIDES.forEach((sd, k) => {
-    [v.level[sd], v.upT[sd], v.techs[sd]] = snap.kd[k];
-    Object.assign(houseOf(v, sd), { hp: snap.house[k], max: houseMax(v.level[sd]) });
-    v.orders[sd][1].c = snap.ord[k][0]; v.orders[sd][2].c = snap.ord[k][1];
-    v.gold[sd] = snap.gold[k];
-    v.knowledge[sd] = snap.know[k];
-    const m = snap.msg[k];
-    v.msg[sd] = m && { key: m[0], vars: m[1] || {}, t: 1 };
-  });
-  v.time = snap.time; v.winner = snap.win; v.forfeit = !!snap.ff;
+  SIDES.forEach((sd, k) => { const h = snap.house[k]; Object.assign(houseOf(v, sd), h ? { hp: h[0], max: h[1] } : { hp: -1 }); });
+  [v.level[me], v.upT[me], v.techs[me]] = snap.kd;
+  v.orders[me][1].c = snap.ord[0]; v.orders[me][2].c = snap.ord[1];
+  v.gold[me] = snap.gold; v.knowledge[me] = snap.know;
+  v.msg[me] = snap.msg && { key: snap.msg[0], vars: snap.msg[1] || {}, t: 1 };
+  v.time = snap.time; v.winner = snap.win; v.forfeit = !!snap.ff; v.ws = snap.ws;
   occupancy(v);
+  look(v, me);
 }
 
 // ===== Tự kiểm tra luật =====
@@ -854,32 +914,32 @@ export function selfTest() {
   ok(Z0 + MAP.zones[1] + MAP.zones[2] === C && MAP.zones[1] === Z0 + MAP.zones[2], 'zones');
   ok(s.blocked.reduce((t, v) => t + v, 0) === blocked && GATES.every(g => !s.blocked[g]), 'blocked');
   run(s, 2, { dx: -1, dy: 0 });
-  ok(a.x >= 14 + CONFIG.footHalf - 1e-6, 'house collision');
+  ok(a.x >= 19 + CONFIG.footHalf - 1e-6, 'house collision');
   a.x = 0.1; a.y = 0.1; run(s, 0.1, { dx: -1, dy: -1 });
   ok(a.x === CONFIG.footHalf && a.y === CONFIG.footHalf, 'map edge');
 
-  a.x = 24.5; a.y = 28.5; run(s, 3.9);
-  ok(s.owner[idx(24, 28)] === 0, 'not before 4s');
+  a.x = 36.5; a.y = 41.5; run(s, CONFIG.captureSeconds - 0.1);
+  ok(s.owner[idx(36, 41)] === 0, 'not before capture time');
   run(s, 0.2);
-  ok(s.owner[idx(24, 28)] === 1, 'captured at 4s');
-  a.x = 25.5; run(s, 2); a.y = 30.5; run(s, 1 / 60);
-  ok(!s.progress.has(idx(25, 28)), 'leaving resets');
-  a.x = 30.5; a.y = 30.5; run(s, 5);
-  ok(s.owner[idx(30, 30)] === 0, 'needs linked neighbour');
+  ok(s.owner[idx(36, 41)] === 1, 'captured in time');
+  a.x = 37.5; run(s, 2); a.y = 43.5; run(s, 1 / 60);
+  ok(!s.progress.has(idx(37, 41)), 'leaving resets');
+  a.x = 42.5; a.y = 43.5; run(s, 5);
+  ok(s.owner[idx(42, 43)] === 0, 'needs linked neighbour');
 
   quickLine(s); a.x = MAP.gate.x + 0.5; a.y = MAP.gate.y + 0.5; run(s, 1);
   ok(s.route[1] && s.route[1].length === MAP.gate.x - Z0 + 2, 'route');
   ok(workshopState(s).active && knowledgeRate(s, 1) === 1.5, 'workshop bonus');
 
-  s.owner[idx(30, 28)] = 2; relink(s); run(s, 1 / 60);
+  s.owner[idx(42, 41)] = 2; relink(s); run(s, 1 / 60);
   ok(!s.linked[1][G0] && !s.route[1] && workshopState(s).reason === 'wsCut', 'cut');
-  ok(s.owner[idx(31, 28)] === 1 && !s.linked[1][idx(31, 28)], 'cut keeps owner');
+  ok(s.owner[idx(43, 41)] === 1 && !s.linked[1][idx(43, 41)], 'cut keeps owner');
 
   toggleTestSoldier(s, G0); run(s, 1 / 60);
   ok(s.contested.has(G0) && workshopState(s).reason === 'wsCut', 'contested');
   toggleTestSoldier(s, G0);
-  a.x = 30.5; a.y = 28.5; run(s, 4.1);
-  ok(s.owner[idx(30, 28)] === 1 && s.linked[1][G0] && s.route[1], 'reconnect');
+  a.x = 42.5; a.y = 41.5; run(s, 4.1);
+  ok(s.owner[idx(42, 41)] === 1 && s.linked[1][G0] && s.route[1], 'reconnect');
 
   const g = createState();
   g.owner[GATES[0]] = 1; relink(g);
@@ -890,18 +950,18 @@ export function selfTest() {
   // Nhà lính, vàng, thợ mỏ, lính khiên
   const e = createState(), mine = (u: Unit) => u.side === 1 && u.kind === 'miner';
   ok(e.gold[1] === 0 && e.units.filter(mine).length === 0 && goldRate(e, 1) === 0 && e.heroes[2].side === 2, 'start');
-  ok(!canPlaceBarracks(e, 1, 8, 14) && !canPlaceBarracks(e, 1, 30, 10) && !canPlaceBarracks(e, 1, 75, 24), 'barracks spot');
+  ok(!canPlaceBarracks(e, 1, 13, 22) && !canPlaceBarracks(e, 1, 42, 15) && !canPlaceBarracks(e, 1, 111, 36), 'barracks spot');
   ok(!recruit(e, 1, 'soldier') && e.msg[1]?.key === 'mNeedBarracks', 'no barracks');
-  ok(!placeBarracks(e, 1, 16, 24) && e.msg[1]?.key === 'mNoGold', 'barracks needs gold');
+  ok(!placeBarracks(e, 1, 24, 36) && e.msg[1]?.key === 'mNoGold', 'barracks needs gold');
   e.gold[1] = 200;
-  ok(placeBarracks(e, 1, 16, 24) && e.gold[1] === 200 - CONFIG.barracks.cost, 'barracks cost');
-  ok(!placeBarracks(e, 1, 16, 30) && e.blocked[idx(17, 25)], 'one barracks');
+  ok(placeBarracks(e, 1, 24, 36) && e.gold[1] === 200 - CONFIG.barracks.cost, 'barracks cost');
+  ok(!placeBarracks(e, 1, 24, 42) && e.blocked[idx(25, 37)], 'one barracks');
   run(e, CONFIG.barracks.build - 0.5);
   ok(!recruit(e, 1, 'miner'), 'still building');
   run(e, 0.6); e.gold[1] = 500;
   ok(!recruit(e, 1, 'miner') && e.msg[1]?.key === 'mNeedHut', 'miner needs hut');
   ok(!recruit(e, 1, 'soldier') && e.msg[1]?.key === 'mNoRoom', 'no room without houses');
-  ok(placeBarracks(e, 1, 12, 36, 'hut') && placeBarracks(e, 1, 12, 41, 'hut') && e.huts[1].length === 2, 'two houses');
+  ok(placeBarracks(e, 1, 18, 54, 'hut') && placeBarracks(e, 1, 18, 60, 'hut') && e.huts[1].length === 2, 'two houses');
   run(e, CONFIG.hut.build + 0.1); e.gold[1] = 500;
   ok(popCap(e, 1) === 10 && popUsed(e, 1) === 0, 'house room');
   ok(recruit(e, 1, 'soldier') && recruit(e, 1, 'pioneer') && e.gold[1] === 500 - 110 && popUsed(e, 1) === 2, 'recruit');
@@ -915,13 +975,13 @@ export function selfTest() {
 
   // Quốc vương đứng yên sát mỏ thì đào 3 vàng/giây; đi thì thôi
   const hm = createState(), kh = hm.heroes[1];
-  kh.x = 11.5; kh.y = 37.5; run(hm, 0.2);
+  kh.x = 16.5; kh.y = 57.5; run(hm, 0.2);
   ok(kh.mining && goldRate(hm, 1) === CONFIG.heroGold, 'hero mines');
   run(hm, 1, { dx: 1, dy: 0 });
   ok(!kh.mining && hm.gold[1] > 0.3 && hm.gold[1] < 0.8, 'hero mining stops when moving');
 
-  const p = addUnit(e, 'soldier', 1, 30.5, 10.5), q = addUnit(e, 'soldier', 2, 31.3, 10.5);
-  p.hold = idx(30, 10); q.hold = idx(31, 10); q.hp = 3;
+  const p = addUnit(e, 'soldier', 1, 42.5, 10.5), q = addUnit(e, 'soldier', 2, 43.3, 10.5);
+  p.hold = idx(42, 10); q.hold = idx(43, 10); q.hp = 3;
   run(e, 0.3);
   ok(p.hp === 10 && q.hp === 3, 'windup');
   run(e, 0.1);
@@ -929,20 +989,20 @@ export function selfTest() {
   run(e, 3);
   ok(!e.units.includes(q) && p.hp >= 7, 'kill');
 
-  const sc = addUnit(e, 'soldier', 1, 24.5, 22.5);
-  sc.hold = idx(24, 22); run(e, 4.1);
-  ok(e.owner[idx(24, 22)] === 0, 'soldier does not capture');
-  const h = addUnit(e, 'pioneer', 1, 24.5, 20.5);
-  h.hold = idx(24, 20); run(e, 4.1);
-  ok(e.owner[idx(24, 20)] === 1, 'pioneer captures');
-  orderMove(e, 1, [h], idx(4, 16)); run(e, 10);
-  ok(cellOf(h.x, h.y) === idx(4, 16), 'path around house');
+  const sc = addUnit(e, 'soldier', 1, 36.5, 22.5);
+  sc.hold = idx(36, 22); run(e, 4.1);
+  ok(e.owner[idx(36, 22)] === 0, 'soldier does not capture');
+  const h = addUnit(e, 'pioneer', 1, 36.5, 20.5);
+  h.hold = idx(36, 20); run(e, 4.1);
+  ok(e.owner[idx(36, 20)] === 1, 'pioneer captures');
+  orderMove(e, 1, [h], idx(8, 24)); run(e, 13);
+  ok(cellOf(h.x, h.y) === idx(8, 24), 'path around house');
 
   // Ảnh chụp gửi qua mạng dựng lại đúng trạng thái
   const v = createState();
-  applySnapshot(v, JSON.parse(JSON.stringify(snapshot(e, true))));
+  applySnapshot(v, JSON.parse(JSON.stringify(snapshot(e, 1, true))));
   ok(v.owner.every((o, i) => o === e.owner[i]) && v.linked[1].every((o, i) => o === e.linked[1][i]), 'snapshot land');
-  ok(v.units.length === e.units.length && v.barracks[1] && v.huts[1].length === 2 && v.blocked[idx(12, 36)] && v.blocked[idx(17, 25)] && v.gold[1] === r2(e.gold[1]), 'snapshot units');
+  ok(v.units.length === e.units.filter(u => u.side === 1).length && v.barracks[1] && v.huts[1].length === 2 && v.blocked[idx(18, 54)] && v.blocked[idx(25, 37)] && v.gold[1] === r2(e.gold[1]), 'snapshot units');
   ok(workshopState(v).reason === workshopState(e).reason, 'snapshot workshop');
 
   // Quốc vương đánh, gục, hồi sinh; quân phá công trình; phá nhà là thắng
@@ -961,54 +1021,54 @@ export function selfTest() {
 
   const k = createState();
   k.gold[2] = 100;
-  ok(placeBarracks(k, 2, 75, 24), 'enemy barracks');
+  ok(placeBarracks(k, 2, 111, 36), 'enemy barracks');
   k.barracks[2]!.hp = 2;
-  const w3 = addUnit(k, 'soldier', 1, 74.5, 25.5);
+  const w3 = addUnit(k, 'soldier', 1, 110.5, 37.5);
   w3.hold = cellOf(w3.x, w3.y);
   run(k, 2);
-  ok(!k.barracks[2] && !k.blocked[idx(76, 25)], 'barracks destroyed');
+  ok(!k.barracks[2] && !k.blocked[idx(112, 37)], 'barracks destroyed');
   houseOf(k, 2).hp = 2;
-  const w4 = addUnit(k, 'soldier', 1, 86.5, 20.5);
+  const w4 = addUnit(k, 'soldier', 1, 128.5, 28.5);
   w4.hold = cellOf(w4.x, w4.y);
   run(k, 2.5);
   const tEnd = k.time; run(k, 1);
   ok(k.winner === 1 && k.time === tEnd, 'house destroyed wins');
 
   // Hướng mặt: sau lưng x1,5 làm tròn lên, lính khiên đỡ đòn tầm xa từ phía trước
-  const d = createState(), sh = addUnit(d, 'soldier', 1, 30.5, 10.5, 1);   // nhìn sang phải
-  const behind = { x: 29.5, y: 10.5 }, front = { x: 33.5, y: 10.5 }, above = { x: 30.5, y: 9.5 };
+  const d = createState(), sh = addUnit(d, 'soldier', 1, 42.5, 10.5, 1);   // nhìn sang phải
+  const behind = { x: 41.5, y: 10.5 }, front = { x: 45.5, y: 10.5 }, above = { x: 42.5, y: 9.5 };
   ok(damageTo(sh, 1, behind, false) === 2 && damageTo(sh, 2, behind, true) === 3, 'back attack');
   ok(damageTo(sh, 2, front, true) === 1 && damageTo(sh, 1, front, true) === 1 && damageTo(sh, 2, front, false) === 2, 'shield front');
-  ok(damageTo(sh, 2, above, true) === 2 && damageTo(addUnit(d, 'archer', 1, 30.5, 12.5, 1), 2, front, true) === 2, 'side and archer');
+  ok(damageTo(sh, 2, above, true) === 2 && damageTo(addUnit(d, 'archer', 1, 42.5, 12.5, 1), 2, front, true) === 2, 'side and archer');
 
   // Cung thủ bắn từ xa, đứng yên tại chỗ
-  const ar = addUnit(d, 'archer', 1, 40.5, 30.5, 1), mn = addUnit(d, 'miner', 2, 44.5, 30.5);
+  const ar = addUnit(d, 'archer', 1, 52.5, 30.5, 1), mn = addUnit(d, 'miner', 2, 56.5, 30.5);
   ar.hold = cellOf(ar.x, ar.y); mn.hold = cellOf(mn.x, mn.y);
   run(d, UNIT.archer.windup! + 0.05);
-  ok(mn.hp === UNIT.miner.hp - UNIT.archer.attack! && ar.x === 40.5, 'archer shoots');
+  ok(mn.hp === UNIT.miner.hp - UNIT.archer.attack! && ar.x === 52.5, 'archer shoots');
 
   // Giữ tuyến xếp khiên trước, cung sau 2 ô về phía nhà mình
   const fm = createState();
   const fs = addUnit(fm, 'soldier', 1, 20.5, 30.5, 1), fa = addUnit(fm, 'archer', 1, 20.5, 31.5, 1);
-  const es = addUnit(fm, 'soldier', 2, 75.5, 30.5, 1), ea = addUnit(fm, 'archer', 2, 75.5, 31.5, 1);
-  applyInput(fm, 1, { t: 'order', c: 'hold', g: 1, cell: idx(40, 30) });
-  applyInput(fm, 2, { t: 'order', c: 'hold', g: 1, cell: idx(60, 30) });
-  ok(colOf(fs.hold!) >= 39 && colOf(fa.hold!) === 38 && colOf(es.hold!) <= 61 && colOf(ea.hold!) === 62, 'formation');
+  const es = addUnit(fm, 'soldier', 2, 111.5, 30.5, 1), ea = addUnit(fm, 'archer', 2, 111.5, 31.5, 1);
+  applyInput(fm, 1, { t: 'order', c: 'hold', g: 1, cell: idx(52, 30) });
+  applyInput(fm, 2, { t: 'order', c: 'hold', g: 1, cell: idx(91, 30) });
+  ok(colOf(fs.hold!) >= 51 && colOf(fa.hold!) === 50 && colOf(es.hold!) <= 92 && colOf(ea.hold!) === 93, 'formation');
   ok(fm.orders[1][1].c === 'hold' && fm.orders[1][2].c === 'hold', 'order group 1 only');
 
   // Tiến: chưa tới ô đích thì không chiếm ô đang đứng
-  const ad = createState(), au = addUnit(ad, 'pioneer', 1, 24.5, 30.5, 1);
-  applyInput(ad, 1, { t: 'order', c: 'advance', g: 1, cell: idx(40, 30) });
-  au.hold = idx(40, 30); au.path = []; occupancy(ad);
-  ok(ad.occ.get(idx(24, 30))!.still[1] === 0, 'advance no capture');
+  const ad = createState(), au = addUnit(ad, 'pioneer', 1, 36.5, 30.5, 1);
+  applyInput(ad, 1, { t: 'order', c: 'advance', g: 1, cell: idx(52, 30) });
+  au.hold = idx(52, 30); au.path = []; occupancy(ad);
+  ok(ad.occ.get(idx(36, 30))!.still[1] === 0, 'advance no capture');
   ad.orders[1][1].c = 'hold'; occupancy(ad);
-  ok(ad.occ.get(idx(24, 30))!.still[1] === 1, 'hold captures');
+  ok(ad.occ.get(idx(36, 30))!.still[1] === 1, 'hold captures');
 
   // Đồn trú: thợ mỏ ngừng đào, nhà tự bắn; ra lệnh khác thì thợ mỏ quay lại mỏ
   const gs = createState();
-  addUnit(gs, 'miner', 1, 11.5, 36.5);
+  addUnit(gs, 'miner', 1, 16.5, 57.5);
   applyInput(gs, 1, { t: 'order', c: 'garrison', g: 3 });
-  const foe = addUnit(gs, 'miner', 2, 16.5, 22.5);
+  const foe = addUnit(gs, 'miner', 2, 22.5, 26.5);
   foe.hold = cellOf(foe.x, foe.y);
   run(gs, 0.1);
   ok(goldRate(gs, 1) === CONFIG.baseGold && foe.hp < UNIT.miner.hp && gs.minersIn[1], 'garrison');
@@ -1018,14 +1078,14 @@ export function selfTest() {
 
   // Quân mới tuyển vào nhóm được chọn và theo lệnh của nhóm
   const rq = createState();
-  rq.gold[1] = 200; placeBarracks(rq, 1, 16, 24); placeBarracks(rq, 1, 12, 36, 'hut'); run(rq, CONFIG.barracks.build + 0.1); rq.gold[1] = 500;
+  rq.gold[1] = 200; placeBarracks(rq, 1, 24, 36); placeBarracks(rq, 1, 18, 54, 'hut'); run(rq, CONFIG.barracks.build + 0.1); rq.gold[1] = 500;
   applyInput(rq, 1, { t: 'recruit', kind: 'archer', g: 2 });
   run(rq, UNIT.archer.train! + 0.1);
   ok(rq.units.some(u => u.kind === 'archer' && u.group === 2), 'recruit into group');
 
   // Vương quốc: lên cấp tốn vàng + Tri thức, mở lính mới; nâng cấp chỉ cho quân tuyển sau
   const kg = createState();
-  kg.gold[1] = 1000; placeBarracks(kg, 1, 16, 24); placeBarracks(kg, 1, 12, 36, 'hut'); run(kg, CONFIG.barracks.build + 0.1);
+  kg.gold[1] = 1000; placeBarracks(kg, 1, 24, 36); placeBarracks(kg, 1, 18, 54, 'hut'); run(kg, CONFIG.barracks.build + 0.1);
   ok(!recruit(kg, 1, 'cavalry') && kg.msg[1]?.key === 'mNeedLevel', 'cavalry needs level 2');
   kg.knowledge[1] = 10;
   ok(!upgradeKingdom(kg, 1) && kg.msg[1]?.key === 'mNoKnow', 'level needs knowledge');
@@ -1037,33 +1097,33 @@ export function selfTest() {
   ok(kg.level[1] === 2 && houseOf(kg, 1).max === 220 && houseOf(kg, 1).hp === 220, 'level 2');
   kg.knowledge[1] = 300; kg.gold[1] = 1000;
   ok(!research(kg, 1, 'forge') && kg.msg[1]?.key === 'mNeedTech' && !research(kg, 1, 'heavyShot'), 'tech needs');
-  const old = addUnit(kg, 'soldier', 1, 30.5, 10.5);
+  const old = addUnit(kg, 'soldier', 1, 42.5, 10.5);
   ok(research(kg, 1, 'shield') && kg.knowledge[1] === 260 && research(kg, 1, 'forge') && !research(kg, 1, 'shield'), 'tech research');
-  const nu = addUnit(kg, 'soldier', 1, 30.5, 12.5);
+  const nu = addUnit(kg, 'soldier', 1, 42.5, 12.5);
   ok(old.hp === 10 && statOf(old).attack === 1 && nu.hp === 13 && statOf(nu).attack === 2, 'tech future only');
   ok(recruit(kg, 1, 'cavalry') && !recruit(kg, 1, 'ram'), 'level unlocks');
-  const sv = createState(); applySnapshot(sv, JSON.parse(JSON.stringify(snapshot(kg, false))));
+  const sv = createState(); applySnapshot(sv, JSON.parse(JSON.stringify(snapshot(kg, 1, true))));
   ok(sv.level[1] === 2 && hasTech(sv, 1, 'forge') && houseOf(sv, 1).max === 220 && sv.units.find(u => u.id === nu.id)?.tech === kg.techs[1], 'snapshot kingdom');
   // Máy phá thành chỉ đánh nhà; Cuốc tốt và Cờ hiệu
-  const rm = createState(), ram = addUnit(rm, 'ram', 1, 30.5, 10.5), foe2 = addUnit(rm, 'soldier', 2, 31.2, 10.5);
+  const rm = createState(), ram = addUnit(rm, 'ram', 1, 42.5, 10.5), foe2 = addUnit(rm, 'soldier', 2, 43.2, 10.5);
   ram.hold = cellOf(ram.x, ram.y); foe2.hold = cellOf(foe2.x, foe2.y); foe2.hp = 99;
   run(rm, 3);
   ok(foe2.hp > 90 - 3 && !ram.atk, 'ram ignores troops');
   rm.techs[1] = 1 << TECHS.indexOf('pickaxe') | 1 << TECHS.indexOf('banner');
-  const fast = addUnit(rm, 'pioneer', 1, 24.5, 40.5);
-  fast.hold = idx(24, 40); run(rm, 3.3);
-  ok(rm.owner[idx(24, 40)] === 1, 'banner captures faster');
-  addUnit(rm, 'miner', 1, 11.5, 36.5); run(rm, 12);
+  const fast = addUnit(rm, 'pioneer', 1, 36.5, 40.5);
+  fast.hold = idx(36, 40); run(rm, 2.5);
+  ok(rm.owner[idx(36, 40)] === 1, 'banner captures faster');
+  addUnit(rm, 'miner', 1, 16.5, 57.5); run(rm, 12);
   ok(Math.abs(goldRate(rm, 1) - 1.25) < 1e-9, 'pickaxe');
 
   // Nhà dân tối đa 6; thư viện: học sĩ theo cấp, cộng Tri thức, chiếm chỗ dân; phá thư viện mất học sĩ
   const hs = createState();
   hs.gold[1] = 1000;
-  for (let n = 0; n < 6; n++) ok(placeBarracks(hs, 1, 1 + 3 * n, 26, 'hut'), 'house ' + n);
-  ok(!placeBarracks(hs, 1, 4, 32, 'hut') && hs.msg[1]?.key === 'mMaxHuts', 'max houses');
+  for (let n = 0; n < 6; n++) ok(placeBarracks(hs, 1, 1 + 3 * n, 36, 'hut'), 'house ' + n);
+  ok(!placeBarracks(hs, 1, 4, 42, 'hut') && hs.msg[1]?.key === 'mMaxHuts', 'max houses');
   const lb = createState();
-  lb.gold[1] = 1000; placeBarracks(lb, 1, 12, 36, 'hut');
-  ok(placeBarracks(lb, 1, 16, 24, 'library') && !placeBarracks(lb, 1, 16, 30, 'library') && lb.msg[1]?.key === 'mOneLibrary', 'one library');
+  lb.gold[1] = 1000; placeBarracks(lb, 1, 18, 54, 'hut');
+  ok(placeBarracks(lb, 1, 24, 36, 'library') && !placeBarracks(lb, 1, 24, 42, 'library') && lb.msg[1]?.key === 'mOneLibrary', 'one library');
   run(lb, CONFIG.library.build + 0.1); lb.gold[1] = 1000;
   ok(recruit(lb, 1, 'scholar') && !recruit(lb, 1, 'scholar') && lb.msg[1]?.key === 'mMaxScholars', 'scholars per level');
   run(lb, UNIT.scholar.train! + 0.1);
@@ -1072,10 +1132,33 @@ export function selfTest() {
   ok(recruit(lb, 1, 'scholar') && recruit(lb, 1, 'scholar') && !recruit(lb, 1, 'scholar'), 'scholars level 3');
   addUnit(lb, 'soldier', 1, 20.5, 30.5); addUnit(lb, 'soldier', 1, 20.5, 31.5);
   ok(popUsed(lb, 1) === 5 && !recruit(lb, 1, 'miner') && lb.msg[1]?.key === 'mNoRoom', 'population cap');
-  const ls = createState(); applySnapshot(ls, JSON.parse(JSON.stringify(snapshot(lb, false))));
+  const ls = createState(); applySnapshot(ls, JSON.parse(JSON.stringify(snapshot(lb, 1, true))));
   ok(ls.library[1] && ls.scholars[1] === 1 && ls.huts[1].length === 1 && ls.library[1].queue.length === 2, 'snapshot library');
   destroyBarracks(lb, lb.library[1]!);
   ok(lb.scholars[1] === 0 && !lb.library[1], 'library lost');
+
+  // Sương mù: mở trận chỉ thấy vùng nhà mình; địch, đất và nhà của địch hiện theo tầm nhìn rồi giữ hình lần cuối
+  const fg = createState(), see = createState(), f1 = fg.fog[1], king = fg.heroes[1];
+  const sync = (full = false) => { const snap = JSON.parse(JSON.stringify(snapshot(fg, 1, full))) as Snapshot; applySnapshot(see, snap); return snap; };
+  const s0 = sync(true);
+  ok(f1.vis[idx(0, 0)] && f1.vis[idx(Z0 + 1, 5)] && !f1.vis[idx(Z0 + 2, 5)] && f1.known[idx(Z0 + 2, 5)] === 3, 'fog home sight');
+  ok(s0.units.length === 1 && s0.house[1] === 0 && houseOf(see, 2).hp === -1 && !JSON.stringify(s0).includes('"gold":['), 'fog hides enemy');
+  ok(see.fog[1].vis.every((o, i) => o === f1.vis[i]), 'fog same on both ends');
+  fg.gold[2] = 1000; placeBarracks(fg, 2, 111, 36); fg.owner[idx(107, 38)] = 2; relink(fg); updateFog(fg);
+  ok(sync().works.length === 0 && see.owner[idx(107, 38)] === 0, 'fog hides barracks and land');
+  const scout = addUnit(fg, 'cavalry', 1, 104.5, 38.5); scout.hold = cellOf(scout.x, scout.y); updateFog(fg);
+  ok(sync().works.length === 1 && see.buildings.length === 3 && see.owner[idx(107, 38)] === 2 && !see.barracks[1], 'scout sees barracks and land');
+  scout.hp = 0; destroyBarracks(fg, fg.barracks[2]!); fg.owner[idx(107, 38)] = 0; run(fg, 0.1);
+  ok(sync().works.length === 1 && see.owner[idx(107, 38)] === 2 && !see.fog[1].vis[idx(107, 38)], 'fog keeps last sight');
+  king.x = 104.5; king.y = 38.5; updateFog(fg);
+  ok(sync().works.length === 0 && see.buildings.length === 2 && see.owner[idx(107, 38)] === 0, 'sight refreshes memory');
+  for (const g of GATES) fg.owner[g] = 2;
+  king.x = 20.5; king.y = 24.5; updateFog(fg); sync();
+  ok(see.ws === 2 && workshopState(see).owner === 0, 'workshop holder always known');
+  king.x = 122.5; houseOf(fg, 2).hp = 150; updateFog(fg); sync(); king.x = 20.5; houseOf(fg, 2).hp = 90; updateFog(fg); sync();
+  ok(houseOf(see, 2).hp === 150, 'enemy house last seen hp');
+  fg.winner = 1; updateFog(fg);
+  ok(sync().units.length === 2 && houseOf(see, 2).hp === 90 && see.fog[1].vis.every(o => o), 'map opens at the end');
 
   const m = createState();
   applyInput(m, 1, { t: 'move', dx: 5, dy: 'x' });
@@ -1086,6 +1169,6 @@ export function selfTest() {
   applyInput(m, 1, { t: 'order', c: 'hold', g: 4, cell: 5 });
   applyInput(m, 1, { t: 'recruit', kind: 'hero' });
   ok(m.orders[1][1].c === 'hold' && m.orders[1][1].cell === -1, 'order checks');
-  ok(m.moves[1].dx === 1 && m.moves[1].dy === 0 && m.gold[1] === CONFIG.startGold && m.owner[idx(30, 28)] === 0, 'input checks');
+  ok(m.moves[1].dx === 1 && m.moves[1].dy === 0 && m.gold[1] === CONFIG.startGold && m.owner[idx(42, 41)] === 0, 'input checks');
   return fails;
 }

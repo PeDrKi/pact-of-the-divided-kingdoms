@@ -1,21 +1,23 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
-  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
-  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
-  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Recruit, type Side, type State, type Tech, type Works,
+  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, clamp, colOf,
+  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, step, workshopState, C, R,
+  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Recruit, type Side, type State, type Tech, type Works,
 } from '../../shared/core.ts';
 import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
-import { draw, resize, type View } from './render.ts';
+import { draw, drawMini, resize, viewOrigin, type View } from './render.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const canvas = $<HTMLCanvasElement>('map'), stage = $('stage'), hud = $('hud');
-const view: View = { cell: 10, dpr: 1, hover: -1, placing: '', mySide: 1, sel: 1 };   // sel: nhóm đang chọn, 3 là cả hai
+const canvas = $<HTMLCanvasElement>('map'), mini = $<HTMLCanvasElement>('mini'), stage = $('stage'), hud = $('hud');
+const ZOOMS = [24, 32, 48];           // cạnh ô theo px, lăn chuột để đổi
+const view: View = { cell: 32, zoom: 32, camX: 0, camY: 0, w: 0, h: 0, dpr: 1, hover: -1, placing: '', mySide: 1, sel: 1 };   // sel: nhóm đang chọn, 3 là cả hai
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
-let state: State = createState();   // chơi một mình: trạng thái thật; online: dựng lại từ ảnh chụp của máy chủ
+let sim: State = createState();     // chơi một mình: trận thật, giao diện không đọc trực tiếp
+let state: State = createState();   // những gì người chơi thấy, dựng lại từ ảnh chụp (của máy chủ khi online, của sim khi chơi một mình)
 let room = '', ws: WebSocket | null = null, ended = false, lostKey = 'netLost';
 let seat = '', dropAt = 0, oppAwayUntil = 0;   // rớt mạng: thời điểm mất kết nối; đối thủ rớt: hạn chờ (performance.now)
 let names: [string | null, string | null] = [null, null];
@@ -32,7 +34,7 @@ const chordOn = (c: typeof chord) => chord === c && performance.now() - chordAt 
 let sentMove = { dx: 0, dy: 0 };
 
 function send(cmd: ClientMsg) {
-  if (play === 'solo') applyInput(state, view.mySide, cmd, !bot);
+  if (play === 'solo') applyInput(sim, view.mySide, cmd, !bot);
   else if (play === 'online' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
 }
 
@@ -52,8 +54,9 @@ function cellStatus(s: State, i: number) {
 let hudHtml = '';
 function updateHud(s: State) {
   const side = view.mySide, me = s.heroes[side], i = cellOf(me.x, me.y), ws = workshopState(s);
-  const route = !ws.owner ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[ws.owner]!.length }) : t('routeCut');
-  const wsLine = `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
+  const mineWs = s.ws === side;      // địch giữ xưởng thì chỉ biết là họ đang giữ
+  const route = !mineWs ? t('routeNone') : ws.linked ? t('routeOk', { n: s.route[side]?.length ?? 0 }) : t('routeCut');
+  const wsLine = s.ws && !mineWs ? `<span class="bad">${t('wsHeld', { side: t('side' + s.ws) })}</span>` : `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
   const heroLines = me.hp > 0
     ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
        t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
@@ -66,10 +69,11 @@ function updateHud(s: State) {
   const html =
     box(t('hero' + side), heroLines) +
     box(t('hGroups'), groups) +
-    box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + ws.owner) }), route, wsLine]) +
+    box(t('hWorkshop'), [t('gateLine', { c: `${MAP.gate.x}–${MAP.gate.x + MAP.gate.w - 1}`, r: MAP.gate.y, owner: t('side' + s.ws) }), route, wsLine]) +
     box(t('hSides'), [
       ...([1, 2] as const).map(sd => {
         const house = houseOf(s, sd);
+        if (sd !== side) return house.hp < 0 ? t('foeUnseen', { side: t('side' + sd) }) : t('foeLine', { side: t('side' + sd), hp: Math.max(0, house.hp), max: house.max });
         return t('sideLine', { side: t('side' + sd), hp: Math.max(0, house.hp), max: house.max, v: Math.floor(s.knowledge[sd]), rate: num(knowledgeRate(s, sd)) });
       }),
       t('kRule'),
@@ -132,7 +136,7 @@ function kingdomHtml(s: State) {
 }
 
 const keysHtml = () =>
-  box(t('kMoveH'), [t('kMove'), t('kMine')], 'wrap') +
+  box(t('kMoveH'), [t('kMove'), t('kMine'), t('kCam')], 'wrap') +
   box(t('kBuildH'), [t('kBuild'), t('kTrain'), t('kPlace')], 'wrap') +
   box(t('hGroups'), [t('kGroups'), t('kOrders')], 'wrap') +
   box(t('kOtherH'), [t('kUi'), bot || play !== 'solo' ? '' : t('dev')], 'wrap');
@@ -323,8 +327,10 @@ function showLobby() {
 function startSolo(level: Level | null = bot?.level ?? null) {
   closeSocket();
   play = 'solo'; view.mySide = 1; view.sel = 1; ended = false; view.placing = ''; names = [null, null];
-  state = createState(); sentMove = { dx: 0, dy: 0 };
-  bot = level ? createBot(state, level) : null;
+  sim = createState(); state = createState(); sentMove = { dx: 0, dy: 0 };
+  applySnapshot(state, snapshot(sim, view.mySide, true));
+  bot = level ? createBot(sim, level) : null;
+  centerOnHero();
   lobby.classList.add('hidden'); result.classList.add('hidden');
   toggleInfo(openOnStart);
 }
@@ -363,6 +369,7 @@ function openSocket() {
       const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
       play = 'online'; ended = false; view.placing = ''; if (!back) view.sel = 1; if (!back) toggleInfo(openOnStart);
       state = createState(); sentMove = { dx: 0, dy: 0 };
+      if (!back) centerOnHero();
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
       applySnapshot(state, m);
@@ -424,6 +431,7 @@ function applyLang() {
   document.documentElement.lang = getLang();
   document.title = t('doc');
   canvas.setAttribute('aria-label', t('mapLabel'));
+  mini.setAttribute('aria-label', t('miniLabel'));
   codeInput.setAttribute('aria-label', t('codeHolder'));
   nameInput.setAttribute('aria-label', t('nameHolder'));
   renderLobby();
@@ -438,6 +446,7 @@ function pushMove() {
   };
   if (mv.dx === sentMove.dx && mv.dy === sentMove.dy) return;
   sentMove = mv;
+  if (mv.dx || mv.dy) follow = true;
   send({ t: 'move', ...mv });
 }
 
@@ -447,6 +456,9 @@ addEventListener('keydown', e => {
   if (play === 'lobby' || ended) return;
   keys.add(e.code);
   pushMove();
+  if (e.code === 'Space') {                            // quay về vua; bỏ chọn nút để phím cách không bấm nút đó
+    e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); follow = true;
+  }
   if (e.repeat) return;
   if (e.shiftKey) {
     if (play !== 'solo') return;
@@ -477,11 +489,37 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
-canvas.addEventListener('mousemove', e => {
-  const b = canvas.getBoundingClientRect(), k = view.cell / view.dpr;
-  view.hover = cellOf((e.clientX - b.left) / k, (e.clientY - b.top) / k);
+// Camera chạy dưới con trỏ đứng yên, nên ô dưới chuột tính lại mỗi khung hình từ vị trí chuột.
+let mouse: { x: number; y: number } | null = null;
+function updateHover() {
+  if (!mouse) { view.hover = -1; return; }
+  const o = viewOrigin(view), x = (mouse.x * view.dpr + o.x) / view.cell, y = (mouse.y * view.dpr + o.y) / view.cell;
+  view.hover = x < 0 || y < 0 || x >= C || y >= R ? -1 : cellOf(x, y);
+}
+canvas.addEventListener('mousemove', e => { mouse = { x: e.offsetX, y: e.offsetY }; updateHover(); });
+canvas.addEventListener('mouseleave', () => { mouse = null; updateHover(); });
+let wheelAt = 0;
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!e.deltaY || performance.now() - wheelAt < 150) return;      // bàn di chuột bắn nhiều sự kiện liền nhau
+  wheelAt = performance.now();
+  view.zoom = ZOOMS[clamp(ZOOMS.indexOf(view.zoom) + (e.deltaY < 0 ? 1 : -1), 0, ZOOMS.length - 1)];
+  resize(canvas, stage, view);
+}, { passive: false });
+
+// Bản đồ nhỏ: trái (bấm hoặc kéo) để xem chỗ khác, phải để nhóm đang chọn giữ tuyến tại đó.
+const miniPos = (e: MouseEvent) => {
+  const b = mini.getBoundingClientRect();
+  return { x: clamp((e.clientX - b.left) / b.width, 0, 0.9999) * C, y: clamp((e.clientY - b.top) / b.height, 0, 0.9999) * R };
+};
+const lookAt = (e: PointerEvent) => { const p = miniPos(e); follow = false; view.camX = p.x; view.camY = p.y; };
+mini.addEventListener('pointerdown', e => { if (e.button === 0 && play !== 'lobby') { mini.setPointerCapture(e.pointerId); lookAt(e); } });
+mini.addEventListener('pointermove', e => { if (mini.hasPointerCapture(e.pointerId)) lookAt(e); });
+mini.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const p = miniPos(e);
+  if (play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: cellOf(p.x, p.y) });
 });
-canvas.addEventListener('mouseleave', () => { view.hover = -1; });
 canvas.addEventListener('mousedown', e => {
   if (e.button !== 0 || !view.placing || view.hover < 0 || ended) return;
   const c = colOf(view.hover) - 1, r = rowOf(view.hover) - 1, b = view.placing;
@@ -494,17 +532,51 @@ canvas.addEventListener('contextmenu', e => {
   if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: view.hover });
 });
 
+// ===== Camera =====
+let follow = true;                   // camera đang bám vua; vua gục thì đứng yên vì vị trí vua không đổi
+function centerOnHero() {
+  const h = state.heroes[view.mySide];
+  follow = true; view.camX = h.x; view.camY = h.y;
+}
+function moveCamera(dt: number) {
+  const k = view.cell;
+  // Kéo tâm về đúng chỗ đang nhìn thấy, nếu không camera ì ở mép bản đồ.
+  if (C * k > view.w) view.camX = clamp(view.camX, view.w / 2 / k, C - view.w / 2 / k);
+  if (R * k > view.h) view.camY = clamp(view.camY, view.h / 2 / k, R - view.h / 2 / k);
+  if (!follow) return;
+  const h = state.heroes[view.mySide], f = 1 - Math.exp(-12 * dt);   // trượt mượt vì online chỉ có 20 ảnh chụp mỗi giây
+  view.camX += (h.x - view.camX) * f; view.camY += (h.y - view.camY) * f;
+}
+
+// Công trình mình mất máu ngoài khung nhìn thì nhấp nháy trên bản đồ nhỏ trong 3 giây.
+const lastHp = new Map<Building, number>(), alertUntil = new Map<Building, number>();
+function alerts(now: number) {
+  const o = viewOrigin(view), k = view.cell, mine = state.buildings.filter(b => b.side === view.mySide);
+  for (const b of mine) {
+    const off = (b.x + b.w) * k < o.x || b.x * k > o.x + view.w || (b.y + b.h) * k < o.y || b.y * k > o.y + view.h;
+    if (off && b.hp < (lastHp.get(b) ?? b.hp)) alertUntil.set(b, now + 3000);
+  }
+  lastHp.clear();
+  for (const b of mine) lastHp.set(b, b.hp);
+  for (const [b, until] of alertUntil) if (until < now || !mine.includes(b)) alertUntil.delete(b);
+  return [...alertUntil.keys()];
+}
+
 // ===== Vòng lặp =====
 let last = performance.now();
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);   // rời tab thì không nhảy cóc
   last = now;
   if (play === 'solo' && !ended) {
-    if (bot) botTick(state, bot, dt);
-    step(state, dt);
+    if (bot) botTick(sim, bot, dt);
+    step(sim, dt);
+    applySnapshot(state, snapshot(sim, view.mySide, false));
     if (state.winner) showResult();
   }
+  moveCamera(dt);
+  updateHover();
   draw(canvas, state, view);
+  drawMini(mini, state, view, alerts(now));
   updateHud(state);
   updateBar(state);
   requestAnimationFrame(frame);
@@ -517,7 +589,7 @@ if (fails.length) {
   warn.style.display = 'block';
 }
 console.log('PDK self-test:', fails.length ? fails : 'OK');
-Object.assign(window, { PDK: { view, get state() { return state; }, get play() { return play; }, GATES } });
+Object.assign(window, { PDK: { view, get state() { return state; }, get sim() { return sim; }, get play() { return play; }, GATES } });
 
 applyLang();
 new ResizeObserver(() => resize(canvas, stage, view)).observe(stage);
