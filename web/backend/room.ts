@@ -6,7 +6,7 @@ import type { Player } from './db.ts';
 
 export const TICK_MS = 50;           // 20 nhịp mô phỏng và 20 ảnh chụp mỗi giây
 const MAX_MSG_PER_SEC = 30;          // chặn người chơi gửi lệnh dồn dập
-const MAX_MSG_BYTES = 300;
+const MAX_MSG_BYTES = 600;            // lệnh cho 30 quân gửi kèm 30 id
 
 export interface Conn { side: Side; player: Player | null; send(data: string): void; close?(): void }
 export interface RoomHost {

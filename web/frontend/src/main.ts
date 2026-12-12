@@ -1,19 +1,19 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
   CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, clamp, colOf,
-  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, step, workshopState, C, R,
-  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Recruit, type Side, type State, type Tech, type Works,
+  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, GROUPS, isTroop, maxHp, step, workshopState, C, R,
+  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Cmd, type Group, type Recruit, type Side, type State, type Tech, type Unit, type Works,
 } from '../../shared/core.ts';
 import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
-import { draw, drawMini, resize, viewOrigin, type View } from './render.ts';
+import { draw, drawMini, isPicked, resize, viewOrigin, type View } from './render.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), mini = $<HTMLCanvasElement>('mini'), stage = $('stage'), hud = $('hud');
 const ZOOMS = [24, 32, 48];           // cạnh ô theo px, lăn chuột để đổi
-const view: View = { cell: 32, zoom: 32, camX: 0, camY: 0, w: 0, h: 0, dpr: 1, hover: -1, placing: '', mySide: 1, sel: 1 };   // sel: nhóm đang chọn, 3 là cả hai
+const view: View = { cell: 32, zoom: 32, camX: 0, camY: 0, w: 0, h: 0, dpr: 1, hover: -1, placing: '', mySide: 1, grp: 1, sel: null, box: null };
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
 let sim: State = createState();     // chơi một mình: trận thật, giao diện không đọc trực tiếp
@@ -27,7 +27,7 @@ const keys = new Set<string>();
 const BUILD_KEYS = ['hut', 'barracks', 'library'];         // B+1, B+2, B+3
 const BARRACKS_UNITS = ['pioneer', 'soldier', 'archer', 'spearman', 'cavalry', 'ram'];   // T+2 rồi 1–6
 // Giữ B/T rồi bấm số, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây. 'T2': đã chọn nhà lính, chờ số chọn quân.
-let chord: '' | 'B' | 'T' | 'T2' = '', chordAt = 0;
+let chord: '' | 'B' | 'T' | 'T2' | 'G' = '', chordAt = 0;
 const CHORD_MS = 2000;
 const setChord = (c: typeof chord) => { chord = c; chordAt = performance.now(); };
 const chordOn = (c: typeof chord) => chord === c && performance.now() - chordAt < CHORD_MS;
@@ -36,6 +36,24 @@ let sentMove = { dx: 0, dy: 0 };
 function send(cmd: ClientMsg) {
   if (play === 'solo') applyInput(sim, view.mySide, cmd, !bot);
   else if (play === 'online' && ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(cmd));
+}
+
+// ===== Chọn quân và nhóm =====
+const picked = () => state.units.filter(u => isPicked(view, u));
+// Chọn cả nhóm bằng phím số thì gửi số nhóm (áp dụng cho cả quân tuyển sau), chọn bằng chuột thì gửi đúng những quân đó.
+function order(c: Cmd, cell?: number) {
+  if (view.sel) send({ t: 'order', c, u: picked().map(u => u.id), cell });
+  else send({ t: 'order', c, g: view.grp, cell });
+}
+function selectGroup(g: Group) { view.grp = g; view.sel = null; }
+function assignTo(g: 0 | Group, ids: number[]) {
+  send({ t: 'group', g, u: ids });
+  if (g && ids.length) selectGroup(g);
+}
+function togglePick(id: number) {
+  const next = new Set(view.sel ?? []);
+  if (!next.delete(id)) next.add(id);
+  view.sel = next;
 }
 
 // ===== Thanh dưới =====
@@ -62,10 +80,10 @@ function updateHud(s: State) {
        t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
     : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
   const who = (sd: Side) => esc(names[sd - 1] ?? t('player', { n: sd }));   // chưa đặt tên: Player + thứ tự vào phòng
-  const groups = ([1, 2] as const).map(g => {
-    const n = s.units.filter(u => u.side === side && u.group === g).length;
-    return t('groupLine', { g, sel: view.sel & g ? t('selected') : '', n, cmd: t('cmd' + s.orders[side][g].c) });
-  });
+  const size = (g: Group) => s.units.filter(u => u.side === side && u.group === g).length;
+  const groups = GROUPS.filter(g => size(g) || g === view.grp).map(g =>
+    t('groupLine', { g, sel: !view.sel && view.grp === g ? t('selected') : '', n: size(g), cmd: t('cmd' + s.orders[side][g].c) }));
+  if (view.sel) groups.unshift(t('pickedLine', { n: picked().length }));
   const html =
     box(t('hero' + side), heroLines) +
     box(t('hGroups'), groups) +
@@ -81,13 +99,25 @@ function updateHud(s: State) {
     box(t('hMatch'), [play === 'online'
       ? t('roomLine', { code: esc(room), me: who(side), side: t('side' + side), opp: who(other(side)) })
       : bot ? t('botLine', { lv: t(bot.level) }) : t('sandbox'), t('legend')]);
-  const tab = hubTab === 'queue' ? queueHtml(s) : hubTab === 'keys' ? keysHtml() : hubTab === 'settings' ? settingsHtml() : hubTab === 'kingdom' ? kingdomHtml(s) : html;
+  const tab = hubTab === 'groups' ? groupsHtml(s) : hubTab === 'queue' ? queueHtml(s) : hubTab === 'keys' ? keysHtml() : hubTab === 'settings' ? settingsHtml() : hubTab === 'kingdom' ? kingdomHtml(s) : html;
   for (const b of tabBtns) { setText(b, t('tab_' + b.dataset.tab)); b.classList.toggle('on', hubOpen && b.dataset.tab === hubTab); }
   setText($('hubToggle').lastElementChild as HTMLElement, t(hubOpen ? 'infoHide' : 'infoShow'));
-  if (tab !== hudHtml) hud.innerHTML = hudHtml = tab;
+  if (tab !== hudHtml && !hudHeld) hud.innerHTML = hudHtml = tab;   // đang bấm hoặc kéo trong bảng thì chưa vẽ lại, để không mất nút dưới chuột
 }
 
 const box = (h: string, lines: string[], cls = '') => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p class="${cls}">${l || '&nbsp;'}</p>`).join('')}</div>`;
+
+// Bảng chia nhóm: mỗi cột một nhóm, cột cuối là quân chưa có nhóm. Kéo quân sang cột khác, hoặc chọn rồi bấm tên cột.
+function groupsHtml(s: State) {
+  const side = view.mySide, troops = s.units.filter(u => u.side === side && isTroop(u) && u.hp > 0);
+  const chip = (u: Unit) => `<span class="chip${isPicked(view, u) ? ' on' : ''}"><button type="button" data-unit="${u.id}" aria-pressed="${isPicked(view, u)}">${t('u' + u.kind)} ${u.hp}/${maxHp(u)}</button>` +
+    (u.group ? `<button type="button" class="flag${u.lead ? ' on' : ''}" data-lead="${u.id}" title="${t(u.lead ? 'gLeader' : 'gMakeLeader')}" aria-label="${t(u.lead ? 'gLeader' : 'gMakeLeader')}">⚑</button>` : '') + '</span>';
+  return ([...GROUPS, 0] as const).map(g => {
+    const list = troops.filter(u => u.group === g).sort((a, b) => Number(b.lead) - Number(a.lead) || a.id - b.id);
+    const title = g ? t('gTitle', { g, n: list.length }) : t('gNone', { n: list.length });
+    return `<div class="box col" data-col="${g}"><button type="button" class="colhead${g && !view.sel && view.grp === g ? ' on' : ''}" data-colhead="${g}">${title}</button><div class="chips">${list.map(chip).join('')}</div></div>`;
+  }).join('') + `<p class="note">${t('gHelp')}</p>`;
+}
 
 // Hàng đợi của nhà dân, nhà lính, thư viện: đang xây, đang tuyển gì, còn bao nhiêu chờ.
 function queueHtml(s: State) {
@@ -170,7 +200,44 @@ $('tabs').addEventListener('click', e => {
   if (hubOpen && hubTab === b.dataset.tab) { toggleInfo(false); return; }
   hubTab = b.dataset.tab!; localStorage.setItem('pdk-tab', hubTab); toggleInfo(true);
 });
+// Kéo quân trong bảng chia nhóm. Đang giữ chuột thì bảng không vẽ lại (hudHeld).
+let hudHeld = false, drag: { id: number; x: number; y: number; ghost: HTMLElement | null } | null = null, dragged = false;
+const dragIds = (id: number) => (view.sel?.has(id) ? picked().map(u => u.id) : [id]);
+hud.addEventListener('pointerdown', e => {
+  hudHeld = true; dragged = false;
+  const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-unit]');
+  drag = chip && e.button === 0 ? { id: Number(chip.dataset.unit), x: e.clientX, y: e.clientY, ghost: null } : null;
+});
+addEventListener('pointermove', e => {
+  if (!drag || (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)) return;
+  if (!drag.ghost) {
+    drag.ghost = document.createElement('div');
+    drag.ghost.className = 'ghost';
+    drag.ghost.textContent = t('gDrag', { n: dragIds(drag.id).length });
+    document.body.append(drag.ghost);
+  }
+  drag.ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
+});
+const endDrag = (e: PointerEvent) => {
+  if (drag?.ghost) {
+    const col = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-col]') : null;
+    if (col) assignTo(Number(col.dataset.col) as 0 | Group, dragIds(drag.id));
+    drag.ghost.remove(); dragged = true;
+  }
+  drag = null;
+  setTimeout(() => { hudHeld = false; dragged = false; });       // sau sự kiện click đi kèm
+};
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
 hud.addEventListener('click', e => {
+  if (dragged) return;
+  const g = (e.target as HTMLElement).closest<HTMLElement>('[data-unit], [data-lead], [data-colhead]');
+  if (g?.dataset.unit) togglePick(Number(g.dataset.unit));
+  else if (g?.dataset.lead) send({ t: 'lead', u: Number(g.dataset.lead) });
+  else if (g?.dataset.colhead) {
+    const to = Number(g.dataset.colhead) as 0 | Group;
+    if (view.sel?.size) assignTo(to, picked().map(u => u.id)); else if (to) selectGroup(to);
+  }
   const [k, v] = ((e.target as HTMLElement).closest<HTMLElement>('[data-set]')?.dataset.set ?? '').split(':');
   if (k === 'lang') { setLang(v as 'vi' | 'en'); applyLang(); }
   else if (k === 'tips') { showTips = v === '1'; localStorage.setItem('pdk-tips', v); }
@@ -212,13 +279,13 @@ function updateBar(s: State) {
   const net = play !== 'online' || ended ? ''
     : dropAt ? t('netRetry', { s: left(dropAt + RECONNECT_S * 1000) })
     : oppAwayUntil ? t('oppAway', { s: left(oppAwayUntil) }) : '';
-  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars.k ? { ...msg.vars, k: t('tech_' + msg.vars.k) } : msg.vars) : (chordOn('T2') ? t('pickUnit') : chordOn('B') ? t('pickBuild') : chordOn('T') ? t('pickWorks') : view.placing ? t('placeHint') : showTips ? t('hint') : '')));
+  setText(barEls.msg, net || (msg ? t(msg.key, msg.vars.k ? { ...msg.vars, k: t('tech_' + msg.vars.k) } : msg.vars) : (chordOn('G') ? t('pickGroup') : chordOn('T2') ? t('pickUnit') : chordOn('B') ? t('pickBuild') : chordOn('T') ? t('pickWorks') : view.placing ? t('placeHint') : showTips ? t('hint') : '')));
   barEls.msg.classList.toggle('bad', !!(net || msg));
 }
 
 function act(name: string) {
   if (play === 'lobby' || ended) return;
-  if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit, g: view.sel }); return; }
+  if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit, g: view.grp }); return; }
   const kind: Works = name === 'hut' || name === 'library' ? name : 'barracks', side = view.mySide;
   const full = kind === 'hut' ? state.huts[side].length >= CONFIG.hut.max : !!(kind === 'library' ? state.library : state.barracks)[side];
   // Đã đủ nhà hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
@@ -317,7 +384,7 @@ function closeSocket() {
 }
 
 function showLobby() {
-  play = 'lobby'; ended = false; view.placing = ''; lostKey = 'netLost';
+  play = 'lobby'; ended = false; view.placing = ''; view.box = null; lostKey = 'netLost';
   closeSocket();
   result.classList.add('hidden'); lobby.classList.remove('hidden');
   lobbyMsg('');
@@ -326,7 +393,7 @@ function showLobby() {
 
 function startSolo(level: Level | null = bot?.level ?? null) {
   closeSocket();
-  play = 'solo'; view.mySide = 1; view.sel = 1; ended = false; view.placing = ''; names = [null, null];
+  play = 'solo'; view.mySide = 1; selectGroup(1); ended = false; view.placing = ''; names = [null, null];
   sim = createState(); state = createState(); sentMove = { dx: 0, dy: 0 };
   applySnapshot(state, snapshot(sim, view.mySide, true));
   bot = level ? createBot(sim, level) : null;
@@ -367,7 +434,7 @@ function openSocket() {
     else if (m.t === 'away') { if (m.side !== view.mySide) oppAwayUntil = m.s ? performance.now() + m.s * 1000 : 0; }
     else if (m.t === 'start') {
       const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
-      play = 'online'; ended = false; view.placing = ''; if (!back) view.sel = 1; if (!back) toggleInfo(openOnStart);
+      play = 'online'; ended = false; view.placing = ''; if (!back) selectGroup(1); if (!back) toggleInfo(openOnStart);
       state = createState(); sentMove = { dx: 0, dy: 0 };
       if (!back) centerOnHero();
       lobby.classList.add('hidden'); result.classList.add('hidden');
@@ -450,6 +517,7 @@ function pushMove() {
   send({ t: 'move', ...mv });
 }
 
+let digit = { n: 0, at: 0 };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
@@ -471,21 +539,32 @@ addEventListener('keydown', e => {
   }
   // Người tạo game chốt 11/12/2026: giữ B + số nhà để xây; giữ T + số nhà để tuyển, nhà lính cần thêm một số chọn quân.
   const n = /^Digit[1-9]$/.test(e.code) ? Number(e.code[5]) : 0;
-  if (e.code === 'KeyB' || e.code === 'KeyT') setChord(e.code === 'KeyB' ? 'B' : 'T');
+  if (e.code === 'KeyB' || e.code === 'KeyT' || e.code === 'KeyG') setChord(e.code[3] as 'B' | 'T' | 'G');
   else if (n && chordOn('T2')) { setChord(''); const u = BARRACKS_UNITS[n - 1]; if (u) act(u); }
   else if (n && (keys.has('KeyB') || chordOn('B'))) { setChord(''); const w = BUILD_KEYS[n - 1]; if (w) act(w); }
   else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('miner'); else if (n === 3) act('scholar'); }
-  else if (n === 1 || n === 2) view.sel = view.sel === n ? 3 : n;
+  else if (n && (keys.has('KeyG') || chordOn('G'))) { setChord(''); if (n <= 5) assignTo(n as Group, picked().map(u => u.id)); }
+  else if (n && n <= 5) {                              // bấm hai lần liền: camera nhảy tới chỉ huy của nhóm
+    if (digit.n === n && performance.now() - digit.at < 400) {
+      const u = state.units.find(v => v.side === view.mySide && v.group === n && v.lead);
+      if (u) { follow = false; view.camX = u.x; view.camY = u.y; }
+    }
+    digit = { n, at: performance.now() };
+    selectGroup(n as Group);
+  }
   else if (e.code === 'KeyZ') {                        // Tiến tới ô dưới chuột, chuột ngoài bản đồ thì tới nhà địch
     const h = houseOf(state, other(view.mySide));
     const cell = view.hover >= 0 ? view.hover : idx(view.mySide === 1 ? h.x - 1 : h.x + h.w, h.y + 3);
-    send({ t: 'order', c: 'advance', g: view.sel, cell });
+    order('advance', cell);
   }
-  else if (e.code === 'KeyX') send({ t: 'order', c: 'hold', g: view.sel });
-  else if (e.code === 'KeyC') send({ t: 'order', c: 'garrison', g: view.sel });
+  else if (e.code === 'KeyX') order('hold');
+  else if (e.code === 'KeyC') order('garrison');
   else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
   else if (e.code === 'KeyI') toggleInfo();
-  else if (e.code === 'KeyK') { if (hubOpen && hubTab === 'kingdom') toggleInfo(false); else { hubTab = 'kingdom'; toggleInfo(true); } }
+  else if (e.code === 'KeyK' || e.code === 'KeyN') {
+    const tab = e.code === 'KeyK' ? 'kingdom' : 'groups';
+    if (hubOpen && hubTab === tab) toggleInfo(false); else { hubTab = tab; toggleInfo(true); }
+  }
 });
 addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
 addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
@@ -518,7 +597,7 @@ mini.addEventListener('pointermove', e => { if (mini.hasPointerCapture(e.pointer
 mini.addEventListener('contextmenu', e => {
   e.preventDefault();
   const p = miniPos(e);
-  if (play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: cellOf(p.x, p.y) });
+  if (play !== 'lobby' && !ended) order('hold', cellOf(p.x, p.y));
 });
 canvas.addEventListener('mousedown', e => {
   if (e.button !== 0 || !view.placing || view.hover < 0 || ended) return;
@@ -526,10 +605,42 @@ canvas.addEventListener('mousedown', e => {
   if (canPlaceBarracks(state, view.mySide, c, r, b)) view.placing = '';   // kiểm trước khi gửi: chơi một mình thì lệnh chạy ngay
   send({ t: 'build', c, r, b });
 });
+// Chuột trái khi không đặt nhà: bấm một lính để chọn, kéo khung để chọn nhiều, Shift để thêm hoặc bớt.
+// Khung tính bằng ô nên đứng yên trên mặt đất khi camera chạy. Bấm vào chỗ trống thì giữ nguyên lựa chọn.
+const worldAt = (e: PointerEvent) => {
+  const o = viewOrigin(view);
+  return { x: (e.offsetX * view.dpr + o.x) / view.cell, y: (e.offsetY * view.dpr + o.y) / view.cell };
+};
+let press: { x: number; y: number; px: number; py: number } | null = null;
+canvas.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || view.placing || play === 'lobby' || ended) return;
+  press = { ...worldAt(e), px: e.offsetX, py: e.offsetY };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!press || (!view.box && Math.hypot(e.offsetX - press.px, e.offsetY - press.py) < 5)) return;
+  const p = worldAt(e);
+  view.box = { x0: Math.min(p.x, press.x), y0: Math.min(p.y, press.y), x1: Math.max(p.x, press.x), y1: Math.max(p.y, press.y) };
+});
+canvas.addEventListener('pointercancel', () => { press = null; view.box = null; });
+canvas.addEventListener('pointerup', e => {
+  if (!press || e.button !== 0) return;
+  const p = worldAt(e), box = view.box, b = box ?? { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+  press = null; view.box = null;
+  // Hình quân cao khoảng 1,4 ô phía trên điểm tiếp đất.
+  const hits = state.units.filter(u => u.side === view.mySide && isTroop(u) && u.hp > 0 &&
+    u.x + 0.5 >= b.x0 && u.x - 0.5 <= b.x1 && u.y + 0.2 >= b.y0 && u.y - 1.4 <= b.y1);
+  if (!hits.length) return;
+  if (box) view.sel = new Set([...(e.shiftKey ? picked().map(u => u.id) : []), ...hits.map(u => u.id)]);
+  else {
+    const u = hits.reduce((a, c) => (Math.hypot(c.x - p.x, c.y - 0.6 - p.y) < Math.hypot(a.x - p.x, a.y - 0.6 - p.y) ? c : a));
+    if (e.shiftKey) { view.sel ??= new Set(picked().map(v => v.id)); togglePick(u.id); } else view.sel = new Set([u.id]);
+  }
+});
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
   if (view.placing) { view.placing = ''; return; }
-  if (view.hover >= 0 && play !== 'lobby' && !ended) send({ t: 'order', c: 'hold', g: view.sel, cell: view.hover });
+  if (view.hover >= 0 && play !== 'lobby' && !ended) order('hold', view.hover);
 });
 
 // ===== Camera =====

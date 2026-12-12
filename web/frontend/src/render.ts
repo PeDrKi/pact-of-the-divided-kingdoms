@@ -1,12 +1,17 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, N, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, clamp, colOf, dist, homeSide, houseOf, idx, rowOf, statOf, workshopState,
-  type Barracks, type Building, type Side, type State, type Unit, type Works,
+  C, CONFIG, FACE, GATES, MAP, N, R, UNIT, Z0, Z1, barracksReady, canPlaceBarracks, cellOf, clamp, colOf, dist, homeSide, houseOf, idx, isTroop, maxHp, rowOf, statOf, workshopState,
+  type Barracks, type Building, type Group, type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
 
 // cell: cạnh ô theo điểm ảnh thiết bị; zoom: cạnh ô theo px CSS; camX, camY: tâm khung nhìn, tính bằng ô.
-export interface View { cell: number; zoom: number; camX: number; camY: number; w: number; h: number; dpr: number; hover: number; placing: '' | Works; mySide: Side; sel: number }
+export interface View { cell: number; zoom: number; camX: number; camY: number; w: number; h: number; dpr: number; hover: number; placing: '' | Works; mySide: Side;
+  grp: Group; sel: Set<number> | null;             // grp: nhóm bấm số gần nhất; sel: quân chọn bằng chuột, null là cả nhóm grp
+  box: { x0: number; y0: number; x1: number; y1: number } | null }   // khung kéo chuột, tính bằng ô
+
+export const isPicked = (v: View, u: Unit) =>
+  u.side === v.mySide && isTroop(u) && u.hp > 0 && (v.sel ? v.sel.has(u.id) : u.group === v.grp);
 
 const COL = {
   side: ['#9a9da2', '#1658eb', '#e62932'],
@@ -75,9 +80,10 @@ function drawUnit(u: Unit) {
   }
   ctx.fillStyle = 'rgba(0,0,0,.22)';
   ctx.beginPath(); ctx.ellipse(x, y, k * 0.45, k * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-  if (u.group && u.side === view.mySide && (view.sel & u.group)) {   // nhóm đang chọn: vòng trắng dưới chân
-    ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = '#fff';
-    ctx.beginPath(); ctx.ellipse(x, y, k * 0.55, k * 0.24, 0, 0, Math.PI * 2); ctx.stroke();
+  if (isPicked(view, u)) {                                    // quân đang chọn: vòng trắng dưới chân
+    ctx.beginPath(); ctx.ellipse(x, y, k * 0.7, k * 0.32, 0, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(3, k * 0.2); ctx.strokeStyle = '#20252c'; ctx.stroke();   // viền tối để thấy rõ trên nền sáng
+    ctx.lineWidth = Math.max(1.5, k * 0.1); ctx.strokeStyle = '#fff'; ctx.stroke();
   }
   const [fx, fy] = FACE[u.face];                                // hướng mặt: vạch dưới chân
   ctx.lineWidth = Math.max(1.5, k * 0.12); ctx.strokeStyle = COL.dark[u.side];
@@ -105,6 +111,9 @@ function drawUnit(u: Unit) {
     return;
   }
   const sx = fx || (u.side === 1 ? 1 : -1);
+  const tall = { ram: 1.35, cavalry: 1.85, miner: 1.5, pioneer: 2.1 }[u.kind as string] ?? 1.6;   // chiều cao hình kể cả thanh máu, để cắm cờ
+  if (u.lead) flag(x - k * 0.2, y - k * tall, COL.gold);      // chỉ huy: cờ vàng trên đầu, hai bên đều thấy
+  ctx.lineWidth = Math.max(1, k * 0.08); ctx.fillStyle = COL.side[u.side]; ctx.strokeStyle = COL.dark[u.side];
   if (u.kind === 'ram' || u.kind === 'cavalry') {             // máy phá thành: hộp có bánh và khúc gỗ; kỵ binh: ngựa và người cưỡi
     const ram = u.kind === 'ram', w = k * (ram ? 1.3 : 1.1), h = k * (ram ? 0.8 : 0.55), top = y - h - (ram ? k * 0.15 : k * 0.35);
     ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
@@ -116,7 +125,7 @@ function drawUnit(u: Unit) {
       ctx.fillRect(x - k * 0.2, top - k * 0.6, k * 0.4, k * 0.6); ctx.strokeRect(x - k * 0.2, top - k * 0.6, k * 0.4, k * 0.6);
       ctx.beginPath(); ctx.moveTo(x + sx * w / 2, top); ctx.lineTo(x + sx * w * 0.7, top - k * 0.3); ctx.stroke();   // đầu ngựa
     }
-    hpBar(x, top - k * (ram ? 0.3 : 0.9), k * 1.1, u.hp, st.hp);
+    hpBar(x, top - k * (ram ? 0.3 : 0.9), k * 1.1, u.hp, maxHp(u));
     return;
   }
   const miner = u.kind === 'miner', archer = u.kind === 'archer', pioneer = u.kind === 'pioneer', spear = u.kind === 'spearman';
@@ -137,7 +146,7 @@ function drawUnit(u: Unit) {
   } else {                                                    // khiên sáng phía trước
     ctx.fillStyle = '#eef2f8'; ctx.fillRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45); ctx.strokeRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45);
   }
-  hpBar(x, top - k * (miner ? 0.45 : pioneer ? 0.8 : 0.3), k * 0.9, u.hp, st.hp);
+  hpBar(x, top - k * (miner ? 0.45 : pioneer ? 0.8 : 0.3), k * 0.9, u.hp, maxHp(u));
 }
 
 function outlineCell(i: number, color: string, width: number) {
@@ -277,6 +286,11 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   }
 
   [...s.units].sort((a, b) => a.y - b.y).forEach(drawUnit);
+  if (v.box) {                                               // khung kéo chuột chọn quân
+    const { x0, y0, x1, y1 } = v.box;
+    ctx.fillStyle = 'rgba(22,88,235,.14)'; ctx.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+    ctx.lineWidth = Math.max(1, dpr); ctx.strokeStyle = '#1658eb'; ctx.strokeRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+  }
 
   if (GATES.some(g => known[g] !== 3)) flag((MAP.gate.x + MAP.gate.w / 2 - 0.2) * k, (MAP.gate.y + 0.9) * k, COL.side[s.ws]);
   for (const i of s.contested) {                             // tranh chấp: viền hai màu và hai cờ trên đầu quân

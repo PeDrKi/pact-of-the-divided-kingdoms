@@ -1,9 +1,9 @@
 // Hợp đồng giữa frontend và backend: tin nhắn WebSocket và dữ liệu API.
 // Sửa một bên mà quên bên kia thì `npm run typecheck` báo lỗi.
-import type { Cmd, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
+import type { Cmd, Group, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
@@ -13,8 +13,11 @@ export type ClientMsg =
   | { t: 'auth'; token: string }
   | { t: 'move'; dx: number; dy: number }
   | { t: 'build'; c: number; r: number; b?: Works }      // b: nhà lính (mặc định), nhà dân hoặc thư viện
-  | { t: 'recruit'; kind: Recruit; g: number }           // g: 1, 2, hoặc 3 (cả hai: vào nhóm ít quân hơn)
-  | { t: 'order'; c: Cmd; g: number; cell?: number }     // hold không có cell: giữ tại chỗ
+  | { t: 'recruit'; kind: Recruit; g: Group }            // g: nhóm 1–5
+  | { t: 'order'; c: Cmd; g: Group; cell?: number }      // cả nhóm; hold không có cell: giữ tại chỗ
+  | { t: 'order'; c: Cmd; u: number[]; cell?: number }   // đúng những quân này (id)
+  | { t: 'group'; g: 0 | Group; u: number[] }            // gán quân vào nhóm, 0: ra khỏi nhóm
+  | { t: 'lead'; u: number }                             // cho quân này làm chỉ huy nhóm của nó
   | { t: 'upgrade' }                                     // nâng vương quốc lên cấp tiếp
   | { t: 'tech'; k: Tech }                               // nghiên cứu một nâng cấp
   | { t: 'dev'; k: 'line' | 'land' | 'soldier'; cell?: number };

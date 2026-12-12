@@ -235,3 +235,14 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 - **Tầm nhìn (ô):** vua, kỵ binh 9; cung thủ 8; lính khiên, lính giáo, lính mở đất, máy phá thành 7; thợ mỏ 5 (`UNIT.sight`); nhà chính 12, công trình khác 8, đất nối về nhà thêm 2 ô xung quanh (`CONFIG.sight`).
 - **Cách làm:** `updateFog` cập nhật tầm nhìn và trí nhớ mỗi nhịp; `snapshot(s, phe, full)` tạo ảnh chụp riêng cho từng phe, chỉ có những gì phe đó biết; đất gửi theo ô vừa đổi. PvP, chơi một mình và bot đều dựng lại trận từ ảnh chụp này, nên không bên nào đọc được phần bị che. Trong `main.ts`, `sim` là trận thật khi chơi một mình, `state` là phần người chơi thấy.
 - **Thử bot với người chơi đứng yên (giả lập):** Khó phá nhà khoảng 6 phút, Vừa khoảng 9 phút rưỡi, Dễ khoảng 11 phút.
+
+### Bản đồ 192 × 96, chọn quân bằng chuột, 5 nhóm và chỉ huy · 12/12/2026
+
+**Người tạo game chốt 12/12/2026.** PROTOCOL lên 9: phải deploy Cloudflare trước khi gộp.
+- **Bản đồ:** 192 × 96 ô, chia 48/96/48 cột, vị trí công trình theo tỉ lệ 2 so với bản 96 × 48. Chiếm một ô **2 giây**. Tầm nhìn và tốc độ quân giữ nguyên.
+- **Chọn quân (chuột trái):** bấm một lính, kéo khung để chọn nhiều, Shift để thêm hoặc bớt; không chọn vua và thợ mỏ. Bấm chỗ trống thì giữ nguyên lựa chọn. Đang đặt nhà thì chuột trái vẫn đặt nhà. Z, X, C và chuột phải ra lệnh cho đúng quân đang chọn.
+- **5 nhóm:** G + số (giữ hoặc bấm lần lượt) gán quân đang chọn; phím 1–5 chọn nhóm, bấm hai lần liền thì camera nhảy tới chỉ huy nhóm. Quân mới vào nhóm bấm số gần nhất và theo lệnh chung của nhóm.
+- **Chỉ huy:** người vào nhóm đầu tiên (vào cùng lúc thì người tuyển sớm nhất), cờ vàng trên đầu, hai bên đều thấy. Chỉ huy +5 máu khi đang làm; lính cùng nhóm trong 5 ô quanh chỉ huy +1 đánh, chính chỉ huy thì không (`CONFIG.leader`). Chết hoặc rời nhóm thì người vào sớm kế tiếp lên thay. Đổi qua đổi lại không hồi máu.
+- **Bảng chia nhóm (phím N, thẻ "Nhóm quân"):** 5 cột nhóm và cột chưa có nhóm. Kéo lính sang cột khác, hoặc bấm chọn nhiều lính rồi bấm tên nhóm; bấm cờ để đổi chỉ huy.
+- **Cách làm:** mỗi quân nhớ lệnh riêng `u.cmd`; `s.orders[phe][nhóm]` là lệnh chung cho quân tuyển sau. Tin nhắn `order` gửi `g` (cả nhóm) hoặc `u` (danh sách id); thêm `group` và `lead`.
+- **Bot** vẫn dùng nhóm 1 và 2 và cũng có chỉ huy. Giả lập với người chơi đứng yên: Khó phá nhà khoảng 5 phút rưỡi, Vừa khoảng 9 phút rưỡi, Dễ khoảng 10 phút.

@@ -22,7 +22,7 @@ const SIDE: Side = 2, FOE: Side = 1;
 const THINK = 0.5;                       // giây giữa hai lần bot nghĩ
 const MINERS = 3;                        // tuyển thêm thợ cho đủ số này trước khi ra quân
 const PIONEERS = 2;                      // lính mở đất giữ ở nhóm 2, chiếm ô cùng quốc vương
-const MINE_SPOT = idx(127, 56);           // ô sát mỏ Stoneford, vua đứng đây để đào
+const MINE_SPOT = idx(171, 75);           // ô sát mỏ Stoneford, vua đứng đây để đào
 
 export interface Bot { level: Level; think: number; nextWave: number; wave: number; attacking: boolean; mix: number; claim: number; eyes: State; first: boolean }
 
@@ -87,15 +87,15 @@ function economy(s: State, b: Bot) {
     const spot = gold >= CONFIG[kind].cost && worksSpot(s, kind, near);
     if (spot) send(s, { t: 'build', c: spot[0], r: spot[1], b: kind });
   };
-  if (!huts.length) return build('hut', idx(125, 54));
+  if (!huts.length) return build('hut', idx(169, 73));
   const building = huts.some(h => h.t < CONFIG.hut.build);
-  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(123, 58)); return; }
+  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(167, 77)); return; }
   if (count('miner') < MINERS) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
-  if (!bk) return build('barracks', idx(116, 38));
+  if (!bk) return build('barracks', idx(152, 51));
   if (bk.queue.length >= 2) return;
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
   if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
-    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(124, 48)); }
+    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(168, 64)); }
     else if (count('scholar') + s.scholars[SIDE] < s.level[SIDE] && gold >= UNIT.scholar.cost!) send(s, { t: 'recruit', kind: 'scholar' });
   }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
