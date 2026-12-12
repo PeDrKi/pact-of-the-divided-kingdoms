@@ -2,7 +2,7 @@
 import {
   CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, cellOf, colOf,
   createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, step, workshopState,
-  RECRUITS, TECH, TECHS, hasTech, type Recruit, type Side, type State, type Tech, type Works,
+  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Recruit, type Side, type State, type Tech, type Works,
 } from '../../shared/core.ts';
 import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
@@ -22,7 +22,7 @@ let names: [string | null, string | null] = [null, null];
 let bot: Bot | null = null;          // chơi một mình: có bot là đấu thật, không có là thử luật
 let profile: Profile | null = loadProfile();
 const keys = new Set<string>();
-const BUILD_KEYS = ['hut', 'barracks'];                    // B+1, B+2
+const BUILD_KEYS = ['hut', 'barracks', 'library'];         // B+1, B+2, B+3
 const BARRACKS_UNITS = ['pioneer', 'soldier', 'archer', 'spearman', 'cavalry', 'ram'];   // T+2 rồi 1–6
 // Giữ B/T rồi bấm số, hoặc bấm B/T rồi thả ra và bấm số trong 2 giây. 'T2': đã chọn nhà lính, chờ số chọn quân.
 let chord: '' | 'B' | 'T' | 'T2' = '', chordAt = 0;
@@ -85,13 +85,16 @@ function updateHud(s: State) {
 
 const box = (h: string, lines: string[], cls = '') => `<div class="box"><h2>${h}</h2>${lines.map(l => `<p class="${cls}">${l || '&nbsp;'}</p>`).join('')}</div>`;
 
-// Hàng đợi của lán thợ và nhà lính: đang xây, đang tuyển gì, còn bao nhiêu chờ.
+// Hàng đợi của nhà dân, nhà lính, thư viện: đang xây, đang tuyển gì, còn bao nhiêu chờ.
 function queueHtml(s: State) {
   const side = view.mySide;
-  return (['hut', 'barracks'] as const).map(kind => {
-    const w = (kind === 'hut' ? s.huts : s.barracks)[side];
+  const list: [Works, Barracks | null][] = [
+    ...(s.huts[side].length ? s.huts[side].map(h => ['hut', h] as [Works, Barracks]) : [['hut', null] as [Works, null]]),
+    ['barracks', s.barracks[side]], ['library', s.library[side]],
+  ];
+  return list.map(([kind, w]) => {
     let lines: string[];
-    if (!w) lines = [t('qNotBuilt', { k: kind === 'hut' ? 'B+1' : 'B+2' })];
+    if (!w) lines = [t('qNotBuilt', { k: 'B+' + (BUILD_KEYS.indexOf(kind) + 1) })];
     else if (!barracksReady(w)) lines = [t('qBuild', { w: t(kind).toLowerCase(), p: Math.floor(w.t / CONFIG[kind].build * 100) })];
     else if (!w.queue.length) lines = [t('qEmpty')];
     else lines = [
@@ -176,10 +179,12 @@ const setText = (el: HTMLElement, v: string) => { if (el.textContent !== v) el.t
 
 function updateBar(s: State) {
   const side = view.mySide, gold = s.gold[side], b = s.barracks[side], ready = barracksReady(b), msg = s.msg[side];
-  const hut = s.huts[side], hutReady = barracksReady(hut);
-  setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }));
+  const huts = s.huts[side], hutReady = huts.some(h => barracksReady(h)), lib = s.library[side];
+  const room = popUsed(s, side) < popCap(s, side);
+  setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }) + ' · ' + t('pop', { n: popUsed(s, side), max: popCap(s, side) }));
   const btns: [string, string, number, boolean][] = [
-    ['hut', 'bHut', CONFIG.hut.cost, !hut], ['miner', 'bMiner', UNIT.miner.cost!, hutReady],
+    ['hut', 'bHut', CONFIG.hut.cost, huts.length < CONFIG.hut.max], ['miner', 'bMiner', UNIT.miner.cost!, hutReady && room],
+    ['library', 'bLibrary', CONFIG.library.cost, !lib], ['scholar', 'bScholar', UNIT.scholar.cost!, barracksReady(lib) && room && s.scholars[side] + lib!.queue.length < s.level[side]],
     ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['pioneer', 'bPioneer', UNIT.pioneer.cost!, ready],
     ['soldier', 'bSoldier', UNIT.soldier.cost!, ready], ['archer', 'bArcher', UNIT.archer.cost!, ready],
     ...(['spearman', 'cavalry', 'ram'] as const).map(k => [k, 'b' + k, UNIT[k].cost!, ready && s.level[side] >= UNIT[k].level!] as [string, string, number, boolean]),
@@ -189,7 +194,8 @@ function updateBar(s: State) {
     setText(el.lastElementChild as HTMLElement, t(key, { c: cost }));
     el.classList.toggle('off', !usable || gold < cost);
   }
-  // Lán thợ đang bận thì báo lán thợ, còn lại báo nhà lính.
+  // Nhà dân đang bận thì báo nhà dân, còn lại báo nhà lính.
+  const hut = huts.find(h => !barracksReady(h) || h.queue.length) ?? huts[0] ?? null;
   const w = hut && (!hutReady || hut.queue.length || !b) ? hut : b;
   let q: string;
   if (!w) q = t('qNone');
@@ -209,9 +215,10 @@ function updateBar(s: State) {
 function act(name: string) {
   if (play === 'lobby' || ended) return;
   if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit, g: view.sel }); return; }
-  const kind: Works = name === 'hut' ? 'hut' : 'barracks';
-  // Đã có nhà hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
-  if ((kind === 'hut' ? state.huts : state.barracks)[view.mySide] || state.gold[view.mySide] < CONFIG[kind].cost) send({ t: 'build', c: -1, r: -1, b: kind });
+  const kind: Works = name === 'hut' || name === 'library' ? name : 'barracks', side = view.mySide;
+  const full = kind === 'hut' ? state.huts[side].length >= CONFIG.hut.max : !!(kind === 'library' ? state.library : state.barracks)[side];
+  // Đã đủ nhà hoặc thiếu vàng: gửi lệnh xây rỗng để luật (ở máy chủ khi PvP) trả lời đúng lý do.
+  if (full || state.gold[side] < CONFIG[kind].cost) send({ t: 'build', c: -1, r: -1, b: kind });
   else view.placing = kind;
 }
 bar.addEventListener('click', e => {
@@ -455,7 +462,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyB' || e.code === 'KeyT') setChord(e.code === 'KeyB' ? 'B' : 'T');
   else if (n && chordOn('T2')) { setChord(''); const u = BARRACKS_UNITS[n - 1]; if (u) act(u); }
   else if (n && (keys.has('KeyB') || chordOn('B'))) { setChord(''); const w = BUILD_KEYS[n - 1]; if (w) act(w); }
-  else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('miner'); }
+  else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('miner'); else if (n === 3) act('scholar'); }
   else if (n === 1 || n === 2) view.sel = view.sel === n ? 3 : n;
   else if (e.code === 'KeyZ') {                        // Tiến tới ô dưới chuột, chuột ngoài bản đồ thì tới nhà địch
     const h = houseOf(state, other(view.mySide));

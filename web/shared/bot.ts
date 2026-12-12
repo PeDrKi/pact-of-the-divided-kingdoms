@@ -2,7 +2,7 @@
 // Chạy ở trình duyệt khi chơi một mình; không đụng tới PvP.
 import {
   C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, canCapture, canPlaceBarracks, center, createState,
-  TECH, dist, hasTech, houseOf, idx, step,
+  TECH, allWorks, dist, hasTech, houseOf, idx, popCap, popUsed, step,
 } from './core.ts';
 import type { Recruit, Side, State, Tech, Works } from './core.ts';
 
@@ -75,23 +75,29 @@ function nearestCapturable(s: State, from: number) {
   return best;
 }
 
-// Thứ tự: lán thợ, đủ thợ mỏ, nhà lính, lính mở đất, rồi quân đánh.
+// Thứ tự: nhà dân, đủ thợ mỏ, nhà lính, lính mở đất, rồi quân đánh. Gần hết chỗ thì xây thêm nhà dân.
 function economy(s: State, b: Bot) {
-  const gold = s.gold[SIDE], hut = s.huts[SIDE], bk = s.barracks[SIDE];
+  const gold = s.gold[SIDE], huts = s.huts[SIDE], bk = s.barracks[SIDE], lib = s.library[SIDE];
   const count = (k: Recruit) => s.units.filter(u => u.side === SIDE && u.kind === k).length +
-    [hut, bk].reduce((t, w) => t + (w ? w.queue.filter(j => j.kind === k).length : 0), 0);
+    allWorks(s, SIDE).reduce((t, w) => t + w.queue.filter(j => j.kind === k).length, 0);
   const build = (kind: Works, near: number) => {
     const spot = gold >= CONFIG[kind].cost && worksSpot(s, kind, near);
     if (spot) send(s, { t: 'build', c: spot[0], r: spot[1], b: kind });
   };
-  if (!hut) return build('hut', idx(82, 36));
+  if (!huts.length) return build('hut', idx(82, 36));
+  const building = huts.some(h => h.t < CONFIG.hut.build);
+  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(80, 40)); return; }
   if (count('miner') < MINERS) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
   if (!bk) return build('barracks', idx(78, 26));
   if (bk.queue.length >= 2) return;
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
+  if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
+    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(78, 33)); }
+    else if (count('scholar') + s.scholars[SIDE] < s.level[SIDE] && gold >= UNIT.scholar.cost!) send(s, { t: 'recruit', kind: 'scholar' });
+  }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
   const army = s.units.filter(u => u.side === SIDE && u.group === 1).length;   // có ít nhất 3 quân rồi mới để dành nâng nhà
-  const lv = s.level[SIDE], next = CONFIG.kingdom[lv - 1], wantUp = !!next && lv < LEVELS[b.level].kingdom && !s.upT[SIDE] && army >= 3;
+  const lv = s.level[SIDE], next = CONFIG.kingdom[lv - 1], wantUp = !!next && lv < LEVELS[b.level].kingdom && !s.upT[SIDE] && (army >= 3 || b.attacking);
   if (wantUp && s.knowledge[SIDE] >= next.know) { if (gold >= next.gold) send(s, { t: 'upgrade' }); return; }
   if (LEVELS[b.level].techs) {
     const keep = wantUp ? next.know : 0;
@@ -147,7 +153,7 @@ export function botTest() {
   const play = (sec: number) => { for (let n = Math.round(sec * 20); n > 0; n--) { botTick(s, b, 0.05); step(s, 0.05); } };
   ok(s.goldMult[2] === 1 && createBot(createState(), 'hard').level === 'hard', 'bot level');
   play(35);
-  ok(s.huts[2] && s.units.some(u => u.side === 2 && u.kind === 'miner'), 'bot first miner by 35s');
+  ok(s.huts[2].length && s.units.some(u => u.side === 2 && u.kind === 'miner'), 'bot first miner by 35s');
   play(65);
   ok(s.barracks[2] && s.units.filter(u => u.side === 2 && u.kind === 'miner').length >= MINERS, 'bot barracks and miners');
   play(60);
@@ -158,6 +164,7 @@ export function botTest() {
   play(200);
   ok(b.wave >= 1 && (houseOf(s, 1).hp < CONFIG.houseHp || s.winner === 2), 'bot attacks house');
   ok(s.level[2] >= 2 && s.techs[2] > 0, 'bot kingdom and techs');
+  ok(s.huts[2].length >= 2 && s.library[2] && s.scholars[2] >= 1, 'bot houses and library');
   const e = createState();
   createBot(e, 'easy');
   ok(e.goldMult[2] === 0.7 && e.goldMult[1] === 1, 'easy gold');
