@@ -98,7 +98,7 @@ test('Phòng PvP: hai người vào, người thứ ba bị từ chối, rớt m
   assert.ok(snaps.length >= 3 && snaps[0].own?.length === C * R, 'ảnh chụp đầu có bản đồ chủ đất');
   assert.ok(snaps.every(m => m.me === 1 && m.units.every((u: unknown[]) => u[2] === 1) && m.house[1] === 0), 'không gửi quân và máu nhà địch còn trong sương mù');
   assert.ok(inbox[1].map(d => JSON.parse(d)).filter(m => m.t === 'snap').every(m => m.me === 2), 'mỗi người nhận ảnh chụp của phe mình');
-  assert.ok(room.s!.heroes[2].x < 123.5, 'Garran đi sang trái theo lệnh');
+  assert.ok(room.s!.heroes[2].x < 166.5, 'Garran đi sang trái theo lệnh');
 
   // Rớt mạng: chưa xử thua ngay, vào lại bằng mã giữ chỗ thì đấu tiếp
   const seatB = JSON.parse(inbox[1][0]).seat as string;

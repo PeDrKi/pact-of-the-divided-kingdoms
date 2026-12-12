@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Pact of the Divided Kingdoms · Bản thử PvP</title>
-<meta name="description" content="Bản chơi thử game chiến thuật thời gian thực 2D nhìn từ trên xuống, song ngữ Việt–Anh, có chơi một mình, PvP online qua mã phòng và bảng xếp hạng. Mỗi người điều khiển một quốc vương bằng WASD, chiếm ô trên lưới 144 × 72 có sương mù, nối tuyến tiếp tế tới Xưởng Cổ, xây nhà lính bằng vàng, tuyển thợ mỏ và lính khiên cận chiến, phá nhà chính đối phương để thắng. Hình khối màu trên lưới ô vuông trắng. Top-down RTS territory capture prototype, grayboxing, multiplayer.">
+<meta name="description" content="Bản chơi thử game chiến thuật thời gian thực 2D nhìn từ trên xuống, song ngữ Việt–Anh, có chơi một mình, PvP online qua mã phòng và bảng xếp hạng. Mỗi người điều khiển một quốc vương bằng WASD, chiếm ô trên lưới 192 × 96 có sương mù, nối tuyến tiếp tế tới Xưởng Cổ, xây nhà lính bằng vàng, tuyển thợ mỏ và lính khiên cận chiến, phá nhà chính đối phương để thắng. Hình khối màu trên lưới ô vuông trắng. Top-down RTS territory capture prototype, grayboxing, multiplayer.">
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -25,9 +25,21 @@
   #tabs button.on { border-color: #9aa4b2; background: #f1f4f8; }
   #tabs #hubToggle { margin-left: auto; border-color: #c6ccd5; }
   #hud {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 18px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 18px;
     padding: 2px 12px 8px;
   }
+  /* Bảng chia nhóm */
+  #hud { max-height: 42vh; overflow: auto; }
+  .col { min-height: 56px; padding: 4px; border: 1px dashed #c6ccd5; border-radius: 6px; }
+  .box .colhead { width: 100%; text-align: left; margin: 0 0 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-flex; border: 1px solid #9aa4b2; border-radius: 6px; background: #fff; overflow: hidden; }
+  .chip.on { border-color: #1658eb; box-shadow: 0 0 0 1px #1658eb; }
+  .box .chip button { margin: 0; border: 0; border-radius: 0; background: none; padding: 4px 6px; touch-action: none; }
+  .box .chip .flag { color: #b7bec8; padding: 4px 6px 4px 2px; }
+  .box .chip .flag.on { color: #b58a00; }
+  .note { grid-column: 1 / -1; margin: 4px 0 0; color: #5b6573; }
+  .ghost { position: fixed; left: 0; top: 0; z-index: 9; padding: 4px 10px; border-radius: 6px; background: #1658eb; color: #fff; font-weight: 600; pointer-events: none; }
   .box p.wrap { white-space: normal; }
   .box button.on { border-color: #1658eb; color: #1658eb; }
   .box p.tech { white-space: normal; margin-bottom: 2px; }
@@ -81,6 +93,7 @@
 <div id="hub">
   <div id="tabs">
     <button type="button" data-tab="stats"></button>
+    <button type="button" data-tab="groups"></button>
     <button type="button" data-tab="queue"></button>
     <button type="button" data-tab="keys"></button>
     <button type="button" data-tab="kingdom"></button>
