@@ -317,7 +317,8 @@ function look(s: State, side: Side) {
       }
   };
   for (const u of s.units) if (u.side === side && u.hp > 0) circle(u.x, u.y, 0, 0, UNIT[u.kind].sight);
-  for (const b of s.buildings) if (b.side === side && b.kind !== 'wall' && b.kind !== 'gate') circle(b.x, b.y, b.w, b.h, b.kind === 'house' ? CONFIG.sight.house : CONFIG.sight.works);
+  // Tường, cổng và tháp không có cung thủ thì không nhìn thấy gì.
+  for (const b of s.buildings) if (b.side === side && (!isFort(b.kind) || (b as Barracks).crew)) circle(b.x, b.y, b.w, b.h, b.kind === 'house' ? CONFIG.sight.house : CONFIG.sight.works);
 }
 
 const boxSeen = (vis: Uint8Array, b: { x: number; y: number; w: number; h: number }) => {
@@ -1582,6 +1583,12 @@ export function selfTest() {
   applyInput(tw, 1, { t: 'tower', do: 'in', c: tc, u: [a1.id, a2.id] }); run(tw, 2);
   hit(tw, tb, 999, prey, false); run(tw, 0.1); tsync();
   ok(!tw.forts[1].length && !tv.forts[1].length && tw.units.filter(u => u.kind === 'archer').length === 2 && !tw.blocked[tc], 'tower falls, archers live');
+  // Tháp trống không có tầm nhìn, có cung thủ mới có
+  const tf = createState(), tt = buildBarracks(tf, 1, 70, 40, 'tower');
+  updateFog(tf);
+  ok(!tf.fog[1].vis[idx(70, 40)] && !tf.fog[1].vis[idx(75, 40)], 'empty tower is blind');
+  tt.crew = 1; updateFog(tf);
+  ok(tf.fog[1].vis[idx(75, 40)], 'manned tower sees');
   // Lính thường đánh công trình nửa sát thương, máy phá thành đủ
   const sf = createState(), s1 = addUnit(sf, 'soldier', 1, 167.5, 32.5); s1.hold = cellOf(s1.x, s1.y); sf.heroes[2].x = 100; run(sf, 0.5);
   ok(houseOf(sf, 2).hp === 199.5, 'troops hit buildings softly');

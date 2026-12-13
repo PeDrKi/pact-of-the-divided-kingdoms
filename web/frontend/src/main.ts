@@ -710,13 +710,14 @@ function moveCamera(dt: number) {
   view.camX += (h.x - view.camX) * f; view.camY += (h.y - view.camY) * f;
 }
 
-// Công trình mình mất máu ngoài khung nhìn thì nhấp nháy trên bản đồ nhỏ trong 3 giây.
+// Công trình mình mất máu ngoài khung nhìn, hoặc tháp trống (không thấy kẻ đánh) thì nhấp nháy trên bản đồ nhỏ trong 3 giây.
 const lastHp = new Map<Building, number>(), alertUntil = new Map<Building, number>();
 function alerts(now: number) {
   const o = viewOrigin(view), k = view.cell, mine = state.buildings.filter(b => b.side === view.mySide);
   for (const b of mine) {
     const off = (b.x + b.w) * k < o.x || b.x * k > o.x + view.w || (b.y + b.h) * k < o.y || b.y * k > o.y + view.h;
-    if (off && b.hp < (lastHp.get(b) ?? b.hp)) alertUntil.set(b, now + 3000);
+    const blind = b.kind === 'tower' && !(b as Barracks).crew;
+    if ((off || blind) && b.hp < (lastHp.get(b) ?? b.hp)) alertUntil.set(b, now + 3000);
   }
   lastHp.clear();
   for (const b of mine) lastHp.set(b, b.hp);
