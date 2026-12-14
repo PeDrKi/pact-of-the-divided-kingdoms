@@ -309,7 +309,7 @@ function updateBar(s: State) {
 
 function act(name: string) {
   if (play === 'lobby' || ended) return;
-  if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit, g: view.grp }); return; }
+  if (RECRUITS.includes(name as Recruit)) { send({ t: 'recruit', kind: name as Recruit }); return; }
   if (isFort(name)) { view.placing = name; view.wallFrom = -1; return; }
   const kind: Works = name === 'hut' || name === 'library' ? name : 'barracks', side = view.mySide;
   const full = kind === 'hut' ? state.huts[side].length >= CONFIG.hut.max : !!(kind === 'library' ? state.library : state.barracks)[side];

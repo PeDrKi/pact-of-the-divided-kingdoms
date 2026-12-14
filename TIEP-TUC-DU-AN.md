@@ -276,3 +276,12 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Trình duyệt (`frontend/src/smooth.ts`, chỉ dùng khi online):** quân trượt giữa các ảnh chụp, vẽ trễ 60 đến 250 ms tùy mạng chập chờn tới đâu; vua của mình đi ngay bằng `walkHero` trong core.ts rồi được kéo dần về chỗ máy chủ báo. Chỉ đổi x, y để vẽ và bấm chuột, luật vẫn do máy chủ tính.
 - **Máy chủ:** `sameRegion` chia bản đồ thành vùng đi lại được, chỉ chia lại khi công trình đổi, nên biết ngay đích bị vây kín. `PATH_WORK` giới hạn số ô xét mỗi nhịp, quân còn lại tìm đường ở nhịp sau (trễ 50 ms). Nhịp nặng nhất còn khoảng 30 ms.
 - **So trên cùng mạng giả lập (trễ 40 đến 70 ms mỗi chiều, 3% gói trễ thêm 300 ms), 60 khung hình/giây:** vua đi sau khi bấm phím 150 ms còn dưới 20 ms; khung hình vua đứng yên khi đang đi 75% còn 0%; bước nhảy lớn nhất 1,74 ô còn 0,15 ô. Bot giả lập cho kết quả y hệt trước khi sửa.
+
+### Quân mới chưa có nhóm, lính mở đất tự khai hoang · 14/12/2026
+
+**Người tạo game yêu cầu 14/12/2026.** PROTOCOL lên 12: phải deploy Cloudflare trước khi gộp.
+- **Quân mới tuyển chưa thuộc nhóm nào**, người chơi tự gán (G + số hoặc bảng N). Tin nhắn `recruit` của người chơi không còn gửi nhóm; bot vẫn gửi để chia nhóm 1 và 2.
+- **Lính mở đất tự đi khai hoang** (`roamPioneers` trong core.ts, trạng thái `u.roam`): một người lo đường tới Xưởng Cổ tới khi chiếm đủ hai ô cổng, những người khác chiếm ô gần mình nhất, nhiều ô gần như nhau thì chọn ngẫu nhiên. Không ai chọn trùng ô của nhau hoặc ô vua đang đứng. Bỏ qua ô đang có địch.
+- **Ra lệnh:** chuột phải hoặc Z vào một ô thì lính tới chiếm ô đó rồi tự đi tiếp; X hoặc C thì đứng yên tới khi có lệnh mới.
+- **Chờ người tạo game quyết:** chiếm xong Xưởng Cổ thì lính đi khai hoang tiếp, không ở lại giữ cổng, nên chưa có thưởng Tri thức nếu không có quân khác đứng đó.
+- **Giả lập:** 1 lính mở đất chiếm Xưởng Cổ sau khoảng 156 giây, 8 lính khoảng 128 giây. Sau 4 phút 1 lính chiếm khoảng 200 ô, 4 lính khoảng 840 ô.
