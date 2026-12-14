@@ -285,3 +285,11 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Ra lệnh:** chuột phải hoặc Z vào một ô thì lính tới chiếm ô đó rồi tự đi tiếp; X hoặc C thì đứng yên tới khi có lệnh mới.
 - **Giữ Xưởng Cổ:** chiếm xong, một lính mở đất ở lại cổng để xưởng cộng Tri thức (chỉ có một lính thì lính đó ở lại). Lính giữ cổng chết hoặc bị điều đi thì lính rảnh kế tiếp ra thay.
 - **Giả lập:** 1 lính mở đất chiếm Xưởng Cổ sau khoảng 156 giây, 8 lính khoảng 128 giây. Sau 4 phút 1 lính chiếm khoảng 130 ô rồi đứng giữ cổng, 4 lính khoảng 760 ô.
+
+### Vua lướt và tấn công bằng J · 14/12/2026
+
+**Người tạo game yêu cầu 14/12/2026.** Các số của lần lướt là số tạm, chờ người tạo game duyệt. PROTOCOL lên 13: phải deploy Cloudflare trước khi gộp.
+- **Lướt:** bấm hai lần liền cùng một phím W, A, S hoặc D (cách nhau dưới 0,25 giây). Lướt 3 ô trong 0,15 giây, hồi 3 giây (`CONFIG.dash`). Không xuyên tường và công trình, vẫn bị đánh trúng khi lướt. Vạch xanh dưới chân vua là thời gian hồi. Bấm sớm dưới 0,3 giây thì lướt ngay khi hồi xong.
+- **Đánh:** vua chỉ đánh khi bấm J, không còn tự đánh. Bấm một lần là một đòn, giữ J thì đánh liên tục. Đánh mục tiêu gần nhất trong tầm, kể cả tường; không có ai thì vung vào không khí. Sát thương, tầm và nhịp đánh giữ nguyên (3 sát thương, 0,9 ô, 1 giây một đòn).
+- **Cách làm:** tin nhắn `dash` và `hit`; `walkHero` xử lý cả lướt nên trình duyệt đoán trước được (`smooth.ts`). Bot gửi `hit` khi có mục tiêu trong tầm. Rớt mạng thì máy chủ cho vua dừng đi và dừng đánh.
+- **Giả lập:** người chơi đứng yên hoàn toàn giờ thua sớm hơn vì vua không tự vệ: Dễ 432 giây, Vừa 375, Khó 341 (trước là 736, 673, 602). Các trận giả lập có đánh thì bên thắng giữ nguyên.

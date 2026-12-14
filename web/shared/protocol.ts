@@ -3,7 +3,7 @@
 import type { Cmd, Group, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
@@ -12,6 +12,8 @@ export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
 export type ClientMsg =
   | { t: 'auth'; token: string }
   | { t: 'move'; dx: number; dy: number }
+  | { t: 'dash'; dx: number; dy: number }                // vua lướt
+  | { t: 'hit'; on: boolean }                            // phím đánh của vua: bấm xuống, thả ra
   | { t: 'build'; c: number; r: number; b?: Works }      // b: nhà lính (mặc định), nhà dân hoặc thư viện
   | { t: 'build'; c: number; r: number; b: 'gate'; v: 0 | 1 }   // v = 1: cổng dọc
   | { t: 'wall'; a: number; z: number }                  // đoạn tường từ ô a tới ô z

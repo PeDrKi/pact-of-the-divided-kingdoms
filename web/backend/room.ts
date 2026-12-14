@@ -97,6 +97,8 @@ export class GameRoom {
     if (this.host.conns().some(c => c !== conn && c.side === conn.side)) return;   // kết nối cũ đóng sau khi đã vào lại
     if (this.s && this.running && !this.s.winner) {
       this.away[conn.side] = this.s.time + this.graceS;
+      applyInput(this.s, conn.side, { t: 'move', dx: 0, dy: 0 });      // vắng mặt thì vua đứng yên, không đi và đánh mãi theo phím cũ
+      applyInput(this.s, conn.side, { t: 'hit', on: false });
       this.broadcast({ t: 'away', side: conn.side, s: this.graceS });
     } else this.sendNames();
   }

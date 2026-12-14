@@ -3,7 +3,7 @@
 // nó chỉ đọc `eyes`, trạng thái dựng lại từ ảnh chụp của phe nó; trạng thái thật chỉ dùng cho quân và nhà của chính nó.
 import {
   C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, applySnapshot, canCapture, canPlaceBarracks, canPlaceFort, center, colOf, rowOf, createState, barracksReady,
-  MINES, TECH, allWorks, dist, hasTech, houseOf, idx, popCap, popUsed, snapshot, step,
+  MINES, TECH, allWorks, dist, hasTech, houseOf, idx, nearestTarget, popCap, popUsed, snapshot, step,
 } from './core.ts';
 import type { Recruit, Side, State, Tech, Works } from './core.ts';
 
@@ -57,6 +57,7 @@ const send = (s: State, m: Record<string, unknown>) => applyInput(s, SIDE, m);
 function steerHero(s: State, b: Bot) {
   const h = s.heroes[SIDE];
   b.safe ||= s.mineGold[SIDE - 1] <= 0 || (s.forts[SIDE].some(f => f.crew) && s.units.filter(u => u.side === SIDE && u.group === 1).length >= 4);
+  send(s, { t: 'hit', on: h.hp > 0 && !!nearestTarget(b.eyes, h, UNIT.hero.range!) });
   const foe = h.hp > UNIT.hero.hp / 3 && dist(h, center(MINE_SPOT)) < 60 && raiders(b)[0];   // nhà bị đánh: vua về đánh cùng
   const goal = h.hp <= 0 ? -1 : foe ? idx(Math.floor(foe.x), Math.floor(foe.y)) : b.safe ? captureTarget(b.eyes) : MINE_SPOT;
   if (goal < 0) { send(s, { t: 'move', dx: 0, dy: 0 }); return; }
