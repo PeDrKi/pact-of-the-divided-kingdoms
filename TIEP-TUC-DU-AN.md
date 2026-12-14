@@ -283,5 +283,5 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Quân mới tuyển chưa thuộc nhóm nào**, người chơi tự gán (G + số hoặc bảng N). Tin nhắn `recruit` của người chơi không còn gửi nhóm; bot vẫn gửi để chia nhóm 1 và 2.
 - **Lính mở đất tự đi khai hoang** (`roamPioneers` trong core.ts, trạng thái `u.roam`): một người lo đường tới Xưởng Cổ tới khi chiếm đủ hai ô cổng, những người khác chiếm ô gần mình nhất, nhiều ô gần như nhau thì chọn ngẫu nhiên. Không ai chọn trùng ô của nhau hoặc ô vua đang đứng. Bỏ qua ô đang có địch.
 - **Ra lệnh:** chuột phải hoặc Z vào một ô thì lính tới chiếm ô đó rồi tự đi tiếp; X hoặc C thì đứng yên tới khi có lệnh mới.
-- **Chờ người tạo game quyết:** chiếm xong Xưởng Cổ thì lính đi khai hoang tiếp, không ở lại giữ cổng, nên chưa có thưởng Tri thức nếu không có quân khác đứng đó.
-- **Giả lập:** 1 lính mở đất chiếm Xưởng Cổ sau khoảng 156 giây, 8 lính khoảng 128 giây. Sau 4 phút 1 lính chiếm khoảng 200 ô, 4 lính khoảng 840 ô.
+- **Giữ Xưởng Cổ:** chiếm xong, một lính mở đất ở lại cổng để xưởng cộng Tri thức (chỉ có một lính thì lính đó ở lại). Lính giữ cổng chết hoặc bị điều đi thì lính rảnh kế tiếp ra thay.
+- **Giả lập:** 1 lính mở đất chiếm Xưởng Cổ sau khoảng 156 giây, 8 lính khoảng 128 giây. Sau 4 phút 1 lính chiếm khoảng 130 ô rồi đứng giữ cổng, 4 lính khoảng 760 ô.

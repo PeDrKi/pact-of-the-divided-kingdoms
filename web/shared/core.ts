@@ -27,7 +27,7 @@ export interface Unit extends Point {
   moving: boolean; mining: boolean; returning: boolean;
   path: number[] | null; hold: number | null; atk: Attack | null;
   mine: number; into: number;                      // thợ mỏ: số thứ tự mỏ trong MINES; cung thủ: ô gốc của tháp đang đi vào, -1 là không
-  roam: 0 | 1 | 2 | 3;                             // lính mở đất: 0 đứng yên theo lệnh, 1 tự tìm đất, 2 đang tới ô được chỉ định, 3 tự mở đường tới Xưởng Cổ
+  roam: 0 | 1 | 2 | 3;                             // lính mở đất: 0 đứng yên theo lệnh, 1 tự tìm đất, 2 đang tới ô được chỉ định, 3 tự mở đường tới Xưởng Cổ rồi giữ cổng
   tech: number;                                    // nâng cấp có lúc tuyển (bit theo TECHS); quân cũ không được nâng
 }
 export interface Msg { key: string; vars: Record<string, string | number>; t: number }
@@ -994,7 +994,7 @@ function formation(s: State, side: Side, units: Unit[], target: number) {
   orderMove(s, side, units.filter(u => UNIT[u.kind].ranged), idx(back, rowOf(target)));
 }
 
-// Lính mở đất rảnh tự chọn ô kế tiếp. Một người lo đường tới Xưởng Cổ tới khi chiếm được, những người khác chiếm ô gần mình nhất;
+// Lính mở đất rảnh tự chọn ô kế tiếp. Một người lo đường tới Xưởng Cổ, chiếm rồi ở lại giữ cổng; những người khác chiếm ô gần mình nhất;
 // nhiều ô gần như nhau thì chọn ngẫu nhiên, và không ai chọn trùng ô của người khác hay ô vua đang đứng.
 function roamPioneers(s: State) {
   for (const side of SIDES) {
@@ -1007,7 +1007,11 @@ function roamPioneers(s: State) {
         if (u.hold == null || !u.path || u.path.length || dist(center(u.hold), u) > 0.05 || canCapture(s, side, u.hold)) continue;
         u.roam = 1;                                              // đã tới và chiếm xong ô được chỉ định
       } else if (u.hold != null && free(u.hold) && !(u.roam === 3 && won)) continue;
-      u.roam = !won && !all.some(v => v !== u && v.roam === 3) ? 3 : 1;
+      u.roam = all.some(v => v !== u && v.roam === 3) ? 1 : 3;
+      if (u.roam === 3 && won) {                                 // chiếm xong thì ở lại giữ cổng, vì xưởng chỉ cộng Tri thức khi có quân ở đó
+        if (!GATES.includes(u.hold!)) { u.hold = GATES[0]; u.path = null; u.cmd = 'hold'; }
+        continue;
+      }
       const from = cellOf(u.x, u.y), taken = new Set([cellOf(s.heroes[side].x, s.heroes[side].y), ...all.filter(v => v !== u).map(v => v.hold)]);
       let best = -1, bestD = Infinity, ties = 0;
       for (let r = 0; r < R; r++) for (let c = Z0; c < Z1; c++) {
@@ -1521,7 +1525,7 @@ export function selfTest() {
   ok(rq.owner[idx(Z0 + 1, 60)] === 1 && p2.roam === 1 && p2.hold !== idx(Z0 + 1, 60), 'pioneer goes on after an ordered cell');
   for (let c = Z0; c < MAP.gate.x - 1; c++) rq.owner[idx(c, MAP.gate.y)] = 1;
   relink(rq); p1.x = MAP.gate.x - 1.5; p1.y = MAP.gate.y + 0.5; p1.hold = null; run(rq, 6);
-  ok(GATES.every(g => rq.owner[g] === 1) && p1.roam === 1, 'pioneer takes the workshop, then explores');
+  ok(GATES.every(g => rq.owner[g] === 1) && workshopState(rq).active && GATES.includes(cellOf(p1.x, p1.y)), 'pioneer takes the workshop and guards it');
 
   // Nhóm: gán quân, chỉ huy là người vào trước, đổi chỉ huy không hồi máu, chỉ huy chết thì người kế tiếp lên
   const gr = createState(), g1 = addUnit(gr, 'soldier', 1, 140.5, 90.5), g2 = addUnit(gr, 'soldier', 1, 141.5, 90.5), g3 = addUnit(gr, 'archer', 1, 142.5, 90.5);
