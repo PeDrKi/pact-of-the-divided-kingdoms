@@ -12,7 +12,7 @@ import { draw, drawMini, isPicked, resize, viewOrigin, type View } from './rende
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), mini = $<HTMLCanvasElement>('mini'), stage = $('stage'), hud = $('hud');
-const ZOOMS = [24, 32, 48];           // cạnh ô theo px, lăn chuột để đổi
+const ZOOMS = [16, 24, 32, 48];           // cạnh ô theo px, lăn chuột để đổi
 const view: View = { cell: 32, zoom: 32, camX: 0, camY: 0, w: 0, h: 0, dpr: 1, hover: -1, placing: '', mySide: 1, grp: 1, sel: null, turn: 0, wallFrom: -1, box: null };
 
 let play: 'lobby' | 'solo' | 'online' = 'lobby';
