@@ -9,6 +9,7 @@ import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg 
 import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
 import { draw, drawMini, isPicked, resize, viewOrigin, type View } from './render.ts';
+import { createSmooth } from './smooth.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), mini = $<HTMLCanvasElement>('mini'), stage = $('stage'), hud = $('hud');
@@ -20,6 +21,7 @@ let sim: State = createState();     // chơi một mình: trận thật, giao di
 let state: State = createState();   // những gì người chơi thấy, dựng lại từ ảnh chụp (của máy chủ khi online, của sim khi chơi một mình)
 let room = '', ws: WebSocket | null = null, ended = false, lostKey = 'netLost';
 let seat = '', dropAt = 0, oppAwayUntil = 0;   // rớt mạng: thời điểm mất kết nối; đối thủ rớt: hạn chờ (performance.now)
+let smooth = createSmooth();
 let names: [string | null, string | null] = [null, null];
 let bot: Bot | null = null;          // chơi một mình: có bot là đấu thật, không có là thử luật
 let profile: Profile | null = loadProfile();
@@ -458,11 +460,12 @@ function openSocket() {
     else if (m.t === 'start') {
       const back = play === 'online';                  // vào lại sau khi rớt mạng: giữ nhóm đang chọn
       play = 'online'; ended = false; view.placing = ''; if (!back) selectGroup(1); if (!back) toggleInfo(openOnStart);
-      state = createState(); sentMove = { dx: 0, dy: 0 };
+      state = createState(); smooth = createSmooth(); sentMove = { dx: 0, dy: 0 };
       if (!back) centerOnHero();
       lobby.classList.add('hidden'); result.classList.add('hidden');
     } else if (m.t === 'snap' && play === 'online') {
       applySnapshot(state, m);
+      smooth.push(state, view.mySide, performance.now());
       if (state.winner && !ended) showResult();
     }
   };
@@ -736,6 +739,7 @@ function frame(now: number) {
     applySnapshot(state, snapshot(sim, view.mySide, false));
     if (state.winner) showResult();
   }
+  if (play === 'online') smooth.apply(state, view.mySide, sentMove, dt, now);
   moveCamera(dt);
   updateHover();
   draw(canvas, state, view);

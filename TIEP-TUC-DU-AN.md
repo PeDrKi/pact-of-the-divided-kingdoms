@@ -268,3 +268,11 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 - **Camera:** thêm mức thu nhỏ 16 px. Bản đồ nhỏ 256 × 128 px, công trình nhỏ được phóng lên tối thiểu 5 px.
 - **Tốc độ chạy:** tìm đường đổi từ BFS sang A*; `relink`, `landSight`, `updateFog` không quét cả bản đồ mỗi nhịp nữa (`fog.stale` báo khi đất đổi); nền đất ở trình duyệt vẽ lại 5 lần mỗi giây. Đo trên máy: mỗi nhịp khoảng 0,04 ms khi ít quân, nhịp nặng nhất khoảng 16 ms khi 30 quân cùng tìm đường qua cả bản đồ. Ảnh chụp đầu trận khoảng 130 KB mỗi phe.
 - **Giả lập:** 30 lính khiên đi từ nhà này tới nhà kia mất khoảng 103 giây. Với người chơi đứng yên, Khó phá nhà khoảng 9 phút, Vừa khoảng 11 phút, Dễ khoảng 12 phút. Với người chơi không chiếm đất, chỉ đào vàng rồi đánh thẳng: thắng 6/9 trận sau 319 đến 400 giây.
+
+### Giảm giật lag khi PvP · 14/12/2026
+
+Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
+- **Nguyên nhân đo được:** trình duyệt vẽ thẳng vị trí trong từng ảnh chụp (20 lần mỗi giây, có gói trễ 200 đến 500 ms), vua chờ máy chủ trả lời mới đi, camera bám vua nên cả màn hình giật theo. Máy chủ khựng 441 ms khi 30 quân mỗi bên xuất phát mà đối phương xây tường kín.
+- **Trình duyệt (`frontend/src/smooth.ts`, chỉ dùng khi online):** quân trượt giữa các ảnh chụp, vẽ trễ 60 đến 250 ms tùy mạng chập chờn tới đâu; vua của mình đi ngay bằng `walkHero` trong core.ts rồi được kéo dần về chỗ máy chủ báo. Chỉ đổi x, y để vẽ và bấm chuột, luật vẫn do máy chủ tính.
+- **Máy chủ:** `sameRegion` chia bản đồ thành vùng đi lại được, chỉ chia lại khi công trình đổi, nên biết ngay đích bị vây kín. `PATH_WORK` giới hạn số ô xét mỗi nhịp, quân còn lại tìm đường ở nhịp sau (trễ 50 ms). Nhịp nặng nhất còn khoảng 30 ms.
+- **So trên cùng mạng giả lập (trễ 40 đến 70 ms mỗi chiều, 3% gói trễ thêm 300 ms), 60 khung hình/giây:** vua đi sau khi bấm phím 150 ms còn dưới 20 ms; khung hình vua đứng yên khi đang đi 75% còn 0%; bước nhảy lớn nhất 1,74 ô còn 0,15 ô. Bot giả lập cho kết quả y hệt trước khi sửa.
