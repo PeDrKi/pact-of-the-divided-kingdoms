@@ -262,9 +262,9 @@ Thanh dưới vẫn giữ vàng, nút xây/tuyển và một dòng hàng đợi 
 
 ### Bản đồ 512 × 256 · 14/12/2026
 
-**Người tạo game chốt kích thước 14/12/2026.** Các số còn lại trong mục này là số tạm, chờ người tạo game duyệt. PROTOCOL lên 11: phải deploy Cloudflare trước khi gộp.
+**Người tạo game chốt kích thước 14/12/2026.** Các số còn lại trong mục này cũng được duyệt cùng ngày. PROTOCOL lên 11: phải deploy Cloudflare trước khi gộp.
 - **Bản đồ:** 512 × 256 ô, chia 128/256/128 cột. Nhà ở (57, 109) và (448, 109), mỏ nhà ở (56, 154) và (452, 154): khoảng cách nhà tới mỏ nhà giữ như bản 192 × 96 để mở trận không chậm đi. 4 mỏ ở vùng giao chiến: (181, 53), (327, 53), (181, 213), (327, 213). Xưởng Cổ (254, 130), cổng (255, 134).
-- **Số tạm:** chiếm một ô **0,75 giây** (trước là 2) để vua vẫn mất khoảng 96 giây chiếm tới Xưởng Cổ; giới hạn tường và cổng 300 đoạn mỗi phe (trước là 200) để đủ chắn hết 256 hàng. Tốc độ, tầm nhìn, tầm bắn, giá giữ nguyên.
+- **Số mới:** chiếm một ô **0,75 giây** (trước là 2) để vua vẫn mất khoảng 96 giây chiếm tới Xưởng Cổ; giới hạn tường và cổng 300 đoạn mỗi phe (trước là 200) để đủ chắn hết 256 hàng. Tốc độ, tầm nhìn, tầm bắn, giá giữ nguyên.
 - **Camera:** thêm mức thu nhỏ 16 px. Bản đồ nhỏ 256 × 128 px, công trình nhỏ được phóng lên tối thiểu 5 px.
 - **Tốc độ chạy:** tìm đường đổi từ BFS sang A*; `relink`, `landSight`, `updateFog` không quét cả bản đồ mỗi nhịp nữa (`fog.stale` báo khi đất đổi); nền đất ở trình duyệt vẽ lại 5 lần mỗi giây. Đo trên máy: mỗi nhịp khoảng 0,04 ms khi ít quân, nhịp nặng nhất khoảng 16 ms khi 30 quân cùng tìm đường qua cả bản đồ. Ảnh chụp đầu trận khoảng 130 KB mỗi phe.
 - **Giả lập:** 30 lính khiên đi từ nhà này tới nhà kia mất khoảng 103 giây. Với người chơi đứng yên, Khó phá nhà khoảng 9 phút, Vừa khoảng 11 phút, Dễ khoảng 12 phút. Với người chơi không chiếm đất, chỉ đào vàng rồi đánh thẳng: thắng 6/9 trận sau 319 đến 400 giây.
