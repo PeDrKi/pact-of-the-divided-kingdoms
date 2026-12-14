@@ -42,6 +42,7 @@ export interface Fog {
 export interface State {
   fog: PerSide<Fog>; ws: 0 | Side;                 // ws: phe đang giữ Xưởng Cổ, cả hai bên luôn biết
   owner: Uint8Array; blocked: Uint8Array;
+  region: PerSide<Int32Array | null>;              // vùng đi lại được của mỗi phe, null: cần chia lại (xem sameRegion)
   linked: PerSide<Uint8Array>; route: PerSide<number[] | null>;
   progress: Map<number, { side: Side; t: number }>;
   contested: Set<number>; occ: Map<number, Occ>;
@@ -222,7 +223,7 @@ const newFog = (): Fog => ({
 export function createState(): State {
   const s: State = {
     fog: { 1: newFog(), 2: newFog() }, ws: 0,
-    owner: new Uint8Array(N), blocked: new Uint8Array(N),
+    owner: new Uint8Array(N), blocked: new Uint8Array(N), region: { 1: null, 2: null },
     linked: { 1: new Uint8Array(N), 2: new Uint8Array(N) }, route: { 1: null, 2: null },
     progress: new Map(), contested: new Set(), occ: new Map(),
     units: [], heroes: {} as PerSide<Unit>, buildings: [], barracks: { 1: null, 2: null }, huts: { 1: [], 2: [] },
@@ -420,15 +421,39 @@ function tryMove(s: State, u: Unit, x: number, y: number) {
   if (!hitsBlocked(s, u.side, x, y)) { u.x = x; u.y = y; }
 }
 
+// Hai ô có đi tới nhau được không: chia bản đồ thành các vùng liền nhau, chỉ chia lại khi công trình đổi.
+// Nhờ vậy mục tiêu bị tường vây kín được biết ngay, không phải loang hết bản đồ cho từng quân.
+function sameRegion(s: State, side: Side, a: number, b: number) {
+  let reg = s.region[side];
+  if (!reg) {
+    reg = s.region[side] = new Int32Array(N);
+    const queue = new Int32Array(N);
+    for (let i = 0, id = 0; i < N; i++) {
+      if (reg[i] || stops(s.blocked[i], side)) continue;
+      let tail = 1;
+      queue[0] = i; reg[i] = ++id;
+      for (let h = 0; h < tail; h++) {
+        const j = queue[h], c = colOf(j);
+        if (c > 0 && !reg[j - 1] && !stops(s.blocked[j - 1], side)) { reg[j - 1] = id; queue[tail++] = j - 1; }
+        if (c < C - 1 && !reg[j + 1] && !stops(s.blocked[j + 1], side)) { reg[j + 1] = id; queue[tail++] = j + 1; }
+        if (j >= C && !reg[j - C] && !stops(s.blocked[j - C], side)) { reg[j - C] = id; queue[tail++] = j - C; }
+        if (j < N - C && !reg[j + C] && !stops(s.blocked[j + C], side)) { reg[j + C] = id; queue[tail++] = j + C; }
+      }
+    }
+  }
+  return !reg[a] || reg[a] === reg[b];               // 0: đang đứng trên ô vừa bị xây, cứ để tìm đường ra
+}
+
 // A* tám hướng trên lưới (đi thẳng 10, đi chéo 14), không cắt góc công trình. Trả về các ô cần đi, không gồm ô xuất phát; null: không có đường.
 // to: ô đích để đi nhanh về phía đó; -1 thì loang đều tới ô gần nhất thỏa goal.
 // through: coi tường, cổng, tháp của địch là đi được (quân sẽ phá khi tới nơi).
 const pathFrom = new Int32Array(N), pathCost = new Int32Array(N), pathRun = new Int32Array(N);   // dùng lại cho mọi lần tìm, pathRun ghi lần tìm nào đã chạm ô
-let runNo = 0;
+let runNo = 0, pathWork = 0;                          // pathWork: số ô đã xét trong nhịp này
+const PATH_WORK = 30000;                              // giới hạn kỹ thuật: quá mức này thì quân còn lại tìm đường ở nhịp sau, để máy chủ không khựng
 function findPath(s: State, side: Side, from: number, goal: (i: number) => boolean, to = -1, through = false) {
   if (goal(from)) return [];
   const shut = (i: number) => stops(s.blocked[i], side) && !(through && fortSide(s.blocked[i]) === other(side));
-  if (to >= 0 && shut(to)) return null;
+  if (to >= 0 && (shut(to) || (!through && !sameRegion(s, side, from, to)))) return null;
   const tc = colOf(to), tr = rowOf(to);
   const left = (c: number, r: number) => { if (to < 0) return 0; const x = Math.abs(c - tc), y = Math.abs(r - tr); return 10 * Math.max(x, y) + 4 * Math.min(x, y); };
   const run = ++runNo, f0 = left(colOf(from), rowOf(from)), open: number[][] = [[from]];   // open[f - f0]: các ô chờ xét có cùng tổng đường
@@ -438,6 +463,7 @@ function findPath(s: State, side: Side, from: number, goal: (i: number) => boole
     while (list?.length) {
       const i = list.pop()!, c = colOf(i), r = rowOf(i), cost = pathCost[i];
       if (cost + left(c, r) - f0 !== f) continue;             // bản cũ, đã có đường ngắn hơn
+      pathWork++;
       if (goal(i)) {
         const path: number[] = [];
         for (let j = i; j !== from; j = pathFrom[j]) path.push(j);
@@ -604,6 +630,16 @@ function startAttack(u: Unit, tg: Unit | Building, st: UnitStats) {
   u.atk = { t: 0, target: tg }; u.cd = st.cooldown!; u.face = faceOf(p.x - u.x, p.y - u.y);
 }
 
+// Bước đi của quốc vương. Trình duyệt cũng dùng để vua đi ngay khi bấm phím, không chờ máy chủ.
+export function walkHero(s: State, h: Unit, mv: Move, dt: number) {
+  const len = Math.hypot(mv.dx, mv.dy);
+  if (!len) return;
+  const d = UNIT.hero.speed * dt / len;
+  tryMove(s, h, h.x + mv.dx * d, h.y);               // tách trục để trượt dọc tường
+  tryMove(s, h, h.x, h.y + mv.dy * d);
+  h.face = faceOf(mv.dx, mv.dy);
+}
+
 // Quốc vương: đi theo WASD, tự đánh địch sát bên; gục thì chờ hồi sinh ở nhà.
 function moveHero(s: State, h: Unit, mv: Move, dt: number) {
   const st = UNIT.hero;
@@ -615,13 +651,8 @@ function moveHero(s: State, h: Unit, mv: Move, dt: number) {
     }
     return;
   }
-  const x0 = h.x, y0 = h.y, len = Math.hypot(mv.dx, mv.dy);
-  if (len) {
-    const d = st.speed * dt / len;
-    tryMove(s, h, h.x + mv.dx * d, h.y);             // tách trục để trượt dọc tường
-    tryMove(s, h, h.x, h.y + mv.dy * d);
-    h.face = faceOf(mv.dx, mv.dy);
-  }
+  const x0 = h.x, y0 = h.y;
+  walkHero(s, h, mv, dt);
   h.moving = h.x !== x0 || h.y !== y0;
   h.cd = Math.max(0, h.cd - dt);
   if (!strike(s, h, st, dt)) {
@@ -661,12 +692,12 @@ function updateUnit(s: State, u: Unit, dt: number) {
         }
       }
     } else {
-      if (!u.path && u.hold != null) {
+      if (!u.path && u.hold != null && pathWork < PATH_WORK) {
         const from = cellOf(u.x, u.y), goal = (i: number) => i === u.hold;
         u.path = findPath(s, u.side, from, goal, u.hold) ?? (st.attack ? findPath(s, u.side, from, goal, u.hold, true) : null);
         if (!u.path) { u.path = []; u.hold = from; }              // không tới được thì đứng lại
       }
-      followPath(s, u, st.speed * dt);
+      if (u.path || u.hold == null) followPath(s, u, st.speed * dt);   // chưa tới lượt tìm đường thì chờ nhịp sau
       if (u.returning && (u.hold == null || dist(center(u.hold), u) < 0.3)) u.returning = false;
     }
   }
@@ -844,6 +875,7 @@ export function canPlaceBarracks(s: State, side: Side, c: number, r: number, kin
 function buildBarracks(s: State, side: Side, c: number, r: number, kind: Works = 'barracks', lv = kind === 'tower' ? 1 : 0) {
   const { hp } = CONFIG[kind], { w, h } = boxOf(kind, lv), fort = isFort(kind);
   for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) s.blocked[idx(x, y)] = !fort ? 1 : kind === 'gate' ? 1 + side : 3 + side;
+  s.region = { 1: null, 2: null };
   for (const u of s.units) if (u.hold != null && s.blocked[u.hold]) u.hold = null;
   const b: Barracks = {
     kind, side, x: c, y: r, w, h, door: fort ? -1 : idx(c + 1, r + h), t: 0, queue: [], hp, max: hp,
@@ -858,6 +890,7 @@ function buildBarracks(s: State, side: Side, c: number, r: number, kind: Works =
 // Trả về ô gốc, là chỗ người trong tháp đứng sau khi tháp sập.
 function destroyBarracks(s: State, b: Barracks) {
   for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) s.blocked[idx(x, y)] = 0;
+  s.region = { 1: null, 2: null };
   if (isFort(b.kind)) s.forts[b.side] = s.forts[b.side].filter(v => v !== b);
   else if (b.kind === 'hut') s.huts[b.side] = s.huts[b.side].filter(v => v !== b);
   else if (works(s, b.kind)[b.side] === b) works(s, b.kind)[b.side] = null;
@@ -1040,7 +1073,7 @@ function houseFire(s: State, side: Side, dt: number) {
 // ===== Nhịp mô phỏng =====
 export function step(s: State, dt: number) {
   if (s.winner) return;
-  s.time += dt;
+  s.time += dt; pathWork = 0;
   for (const side of SIDES) moveHero(s, s.heroes[side], s.moves[side], dt);
   for (const u of s.units) if (u.kind !== 'hero' && u.hp > 0) updateUnit(s, u, dt);
   for (const side of SIDES) { houseFire(s, side, dt); kingdomTick(s, side, dt); for (const b of s.forts[side]) if (b.kind === 'tower') towerTick(s, b, dt); }
@@ -1569,6 +1602,7 @@ export function selfTest() {
   const gi = addUnit(df, 'soldier', 1, 76.5, 91.5), go = addUnit(df, 'soldier', 2, 83.5, 110.5), gp = addUnit(df, 'pioneer', 2, 83.5, 140.5);
   ok(findPath(df, 1, idx(76, 91), i => i === idx(84, 91)) && !findPath(df, 2, idx(84, 91), i => i === idx(76, 91)), 'gate lets own side through');
   gi.hold = idx(84, 91); go.hold = idx(76, 110); gp.hold = idx(76, 140); run(df, 4);
+  ok(!sameRegion(df, 2, idx(84, 91), idx(76, 91)) && sameRegion(df, 1, idx(76, 91), idx(84, 91)), 'wall splits the map for the enemy only');
   ok(gi.x > 84 && go.x > 81 && gp.x > 81, 'wall stops the enemy');
   ok(fortAt(df, 1, idx(80, 110))!.hp < 60, 'enemy attacks the wall in the way');
   fortAt(df, 1, idx(80, 110))!.hp = 1; run(df, 6);
