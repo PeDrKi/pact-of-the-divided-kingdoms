@@ -367,10 +367,12 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
 }
 
 // ===== Bản đồ nhỏ =====
-const RGB: Record<string, [number, number, number]> = {
-  fog: [42, 49, 59], 0: [255, 255, 255], 1: [185, 207, 255], 2: [255, 194, 198], home1: [214, 225, 255], home2: [255, 222, 225],
-};
-let land: ImageData | null = null;
+// Màu đất dạng số 32 bit (ABGR) để ghi thẳng vào ảnh: chưa thấy; rồi trung lập, đất hai phe, vùng nhà hai phe, mỗi loại một bản sáng và một bản mờ.
+const abgr = (r: number, g: number, b: number, k = 1) => (255 << 24 | (b * k) << 16 | (g * k) << 8 | r * k) >>> 0;
+const FOG = abgr(42, 49, 59), LAND = [[255, 255, 255], [185, 207, 255], [255, 194, 198], [214, 225, 255], [255, 222, 225]];
+const LIT = LAND.map(([r, g, b]) => abgr(r, g, b)), DIM = LAND.map(([r, g, b]) => abgr(r, g, b, 0.62));
+const LAND_MS = 200;                                          // nền đất 131 nghìn ô nên chỉ vẽ lại 5 lần mỗi giây; quân vẫn vẽ mọi khung hình
+let land: ImageData | null = null, landPx: Uint32Array, landAt = -Infinity, landOf: State | null = null;
 const landCv = document.createElement('canvas');
 
 // alerts: công trình mình vừa bị đánh, nhấp nháy đỏ.
@@ -378,21 +380,27 @@ export function drawMini(cv: HTMLCanvasElement, s: State, v: View, alerts: Build
   const g = cv.getContext('2d')!, { vis, known } = s.fog[v.mySide];
   const w = Math.round(cv.clientWidth * v.dpr), h = Math.round(cv.clientHeight * v.dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  if (!land) { landCv.width = C; landCv.height = R; land = new ImageData(C, R); }
-  for (let i = 0; i < N; i++) {
-    const home = homeSide(colOf(i)), dim = known[i] === 3 || vis[i] ? 1 : 0.62;
-    const [r, gr, b] = RGB[known[i] === 3 ? 'fog' : home ? 'home' + home : s.owner[i]];
-    land.data.set([r * dim, gr * dim, b * dim, 255], i * 4);
+  if (!land) { landCv.width = C; landCv.height = R; land = new ImageData(C, R); landPx = new Uint32Array(land.data.buffer); }
+  if (landOf !== s || performance.now() - landAt > LAND_MS) {
+    landOf = s; landAt = performance.now();
+    for (let i = 0; i < N; i++) {
+      const home = homeSide(colOf(i));
+      landPx[i] = known[i] === 3 ? FOG : (vis[i] ? LIT : DIM)[home ? home + 2 : s.owner[i]];
+    }
+    landCv.getContext('2d')!.putImageData(land, 0, 0);
   }
-  landCv.getContext('2d')!.putImageData(land, 0, 0);
   const kx = w / C, ky = h / R;
   g.imageSmoothingEnabled = false;
   g.drawImage(landCv, 0, 0, w, h);
   const box = (b: { x: number; y: number; w: number; h: number }, color: string) => { g.fillStyle = color; g.fillRect(b.x * kx, b.y * ky, b.w * kx, b.h * ky); };
+  const big = (b: { x: number; y: number; w: number; h: number }, color: string) => {   // công trình nhỏ hơn 5 px thì phóng lên cho dễ thấy
+    const bw = Math.max(b.w, 5 * v.dpr / kx), bh = Math.max(b.h, 5 * v.dpr / ky);
+    box({ x: b.x + (b.w - bw) / 2, y: b.y + (b.h - bh) / 2, w: bw, h: bh }, color);
+  };
   for (const st of MAP.structures)
-    if (st.kind !== 'house' && known[idx(st.x, st.y + st.h)] !== 3) box(st, st.kind === 'workshop' ? COL.dark[s.ws] : COL.mine);
-  for (const b of s.buildings) box(b, b.kind === 'house' ? COL.side[b.side] : COL.barracks[b.side]);
-  if ((performance.now() / 250 | 0) % 2) for (const b of alerts) box({ x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 }, '#ff1f2d');
+    if (st.kind !== 'house' && known[idx(st.x, st.y + st.h)] !== 3) big(st, st.kind === 'workshop' ? COL.dark[s.ws] : COL.mine);
+  for (const b of s.buildings) (b.kind === 'wall' || b.kind === 'gate' ? box : big)(b, b.kind === 'house' ? COL.side[b.side] : COL.barracks[b.side]);
+  if ((performance.now() / 250 | 0) % 2) for (const b of alerts) big({ x: b.x - 5, y: b.y - 5, w: b.w + 10, h: b.h + 10 }, '#ff1f2d');
   for (const u of s.units) {
     if (u.hp <= 0) continue;
     const hero = u.kind === 'hero', d = (hero ? 5 : 3) * v.dpr;

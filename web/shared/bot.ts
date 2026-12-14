@@ -2,7 +2,7 @@
 // Chạy ở trình duyệt khi chơi một mình; không đụng tới PvP. Bot cũng bị sương mù che: về đất và quân địch
 // nó chỉ đọc `eyes`, trạng thái dựng lại từ ảnh chụp của phe nó; trạng thái thật chỉ dùng cho quân và nhà của chính nó.
 import {
-  C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, applySnapshot, canCapture, canPlaceBarracks, canPlaceFort, center, createState, barracksReady,
+  C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, applySnapshot, canCapture, canPlaceBarracks, canPlaceFort, center, colOf, rowOf, createState, barracksReady,
   MINES, TECH, allWorks, dist, hasTech, houseOf, idx, popCap, popUsed, snapshot, step,
 } from './core.ts';
 import type { Recruit, Side, State, Tech, Works } from './core.ts';
@@ -22,9 +22,9 @@ const SIDE: Side = 2, FOE: Side = 1;
 const THINK = 0.5;                       // giây giữa hai lần bot nghĩ
 const MINERS = 3;                        // tuyển thêm thợ cho đủ số này trước khi xây nhà lính; có nhà lính rồi thì tăng theo LEVELS
 const PIONEERS = 2;                      // lính mở đất giữ ở nhóm 2, chiếm ô cùng quốc vương
-const TOWERS = [[164, 34], [164, 27], [172, 35]];   // quanh nhà chính, phía địch tới trước
+const TOWERS = [[444, 114], [444, 107], [452, 115]];   // quanh nhà chính, phía địch tới trước
 const FIELD = [5, 3];                    // mỏ ở vùng giao chiến gần Stoneford (số thứ tự trong MINES), giành theo thứ tự này
-const MINE_SPOT = idx(171, 75);           // ô sát mỏ Stoneford, vua đứng đây để đào
+const MINE_SPOT = idx(451, 155);           // ô sát mỏ Stoneford, vua đứng đây để đào
 
 export interface Bot { level: Level; think: number; nextWave: number; wave: number; attacking: boolean; mix: number; claim: number; eyes: State; first: boolean; safe: boolean }
 
@@ -85,15 +85,17 @@ function fieldTarget(s: State) {
 }
 const pick = (s: State, i: number) => (canCapture(s, SIDE, i) ? i : nearestCapturable(s, i));
 
-function nearestCapturable(s: State, from: number) {
-  let best = -1, bestD = Infinity;
-  for (let r = 0; r < R; r++)
-    for (let c = 0; c < C; c++) {
-      const i = idx(c, r);
-      if (!canCapture(s, SIDE, i)) continue;
-      const d = dist(center(i), center(from));
-      if (d < bestD) { best = i; bestD = d; }
-    }
+const nearestCapturable = (s: State, from: number) => nearest(colOf(from), rowOf(from), (c, r) => canCapture(s, SIDE, idx(c, r)))?.i ?? -1;
+
+// Ô gần (x, y) nhất thỏa điều kiện: xét từng vòng vuông lan dần ra, dừng khi vòng kế tiếp không thể gần hơn.
+function nearest(x: number, y: number, ok: (c: number, r: number) => boolean) {
+  let best: { i: number; c: number; r: number } | null = null, bestD = Infinity;
+  for (let d = 0; d < C && d <= bestD; d++)
+    for (let r = Math.max(0, y - d); r <= Math.min(R - 1, y + d); r++)
+      for (let c = x - d; c <= x + d; c += Math.abs(r - y) === d ? 1 : 2 * d) {
+        const e = Math.hypot(c - x, r - y);
+        if (c >= 0 && c < C && e < bestD && ok(c, r)) { best = { i: idx(c, r), c, r }; bestD = e; }
+      }
   return best;
 }
 
@@ -106,17 +108,17 @@ function economy(s: State, b: Bot) {
     const spot = gold >= CONFIG[kind].cost && worksSpot(s, kind, near);
     if (spot) send(s, { t: 'build', c: spot[0], r: spot[1], b: kind });
   };
-  if (!huts.length) return build('hut', idx(169, 73));
+  if (!huts.length) return build('hut', idx(449, 153));
   const building = huts.some(h => h.t < CONFIG.hut.build);
-  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(167, 77)); return; }
+  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(447, 157)); return; }
   if (count('miner') < MINERS) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
-  if (!bk) return build('barracks', idx(152, 51));
+  if (!bk) return build('barracks', idx(432, 131));
   if (barracksReady(bk) && defend(s, b, gold, count)) return;
   if (bk.queue.length >= 2) return;
   if (count('miner') < LEVELS[b.level].miners && s.mineGold[SIDE - 1] > 0) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
   if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
-    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(168, 64)); }
+    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(448, 144)); }
     else if (count('scholar') + s.scholars[SIDE] < s.level[SIDE] && gold >= UNIT.scholar.cost!) send(s, { t: 'recruit', kind: 'scholar' });
   }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
@@ -157,15 +159,9 @@ function defend(s: State, b: Bot, gold: number, count: (k: Recruit) => number) {
 
 // Chỗ đặt nhà hợp lệ gần ô mong muốn nhất, trong vùng nhà.
 function worksSpot(s: State, kind: Works, near: number): [number, number] | null {
-  const want = center(near), { w, h } = CONFIG[kind];
-  let best: [number, number] | null = null, bestD = Infinity;
-  for (let r = 0; r < R; r++)
-    for (let c = Z1; c < C; c++) {
-      if (!canPlaceBarracks(s, SIDE, c, r, kind)) continue;
-      const d = dist({ x: c + w / 2, y: r + h / 2 }, want);
-      if (d < bestD) { best = [c, r]; bestD = d; }
-    }
-  return best;
+  const { w, h } = CONFIG[kind];
+  const at = nearest(colOf(near) - (w >> 1), rowOf(near) - (h >> 1), (c, r) => c >= Z1 && canPlaceBarracks(s, SIDE, c, r, kind));
+  return at && [at.c, at.r];
 }
 
 // Giữa hai đợt: giữ quân trước nhà. Tới giờ: cả đội tiến sang nhà người chơi.
