@@ -293,3 +293,12 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Đánh:** vua chỉ đánh khi bấm J, không còn tự đánh. Bấm một lần là một đòn, giữ J thì đánh liên tục. Đánh mục tiêu gần nhất trong tầm, kể cả tường; không có ai thì vung vào không khí. Sát thương, tầm và nhịp đánh giữ nguyên (3 sát thương, 0,9 ô, 1 giây một đòn).
 - **Cách làm:** tin nhắn `dash` và `hit`; `walkHero` xử lý cả lướt nên trình duyệt đoán trước được (`smooth.ts`). Bot gửi `hit` khi có mục tiêu trong tầm. Rớt mạng thì máy chủ cho vua dừng đi và dừng đánh.
 - **Giả lập:** người chơi đứng yên hoàn toàn giờ thua sớm hơn vì vua không tự vệ: Dễ 432 giây, Vừa 375, Khó 341 (trước là 736, 673, 602). Các trận giả lập có đánh thì bên thắng giữ nguyên.
+
+### Phân công dân cư và bảng thông tin chuột phải · 16/12/2026
+
+**Người tạo game yêu cầu 16/12/2026.** Giá dân 20 vàng, 3 giây là số tạm, chờ người tạo game duyệt. PROTOCOL lên 14: phải deploy Cloudflare trước khi gộp.
+- **Dân:** không tuyển thẳng thợ mỏ, học sĩ, thợ xây nữa. T+1 tuyển dân ở nhà dân (`UNIT.citizen`), dân ra đứng rảnh dưới cửa nhà. Tin nhắn `job` đổi việc, không mất vàng: dân rảnh, thợ mỏ, thợ xây đổi tại chỗ; vào thư viện thành một học sĩ (vẫn giới hạn theo cấp); `lib` rút học sĩ ra ở cửa thư viện. Dân rảnh vẫn chiếm chỗ ở.
+- **Thẻ Phân công** (trước là Nhóm quân, phím N): các cột nhóm cho lính, thêm cột Dân rảnh, Thợ mỏ, Học sĩ, Thợ xây. Kéo thẻ sang cột khác, hoặc chọn rồi bấm tên cột. Dân chọn được bằng chuột trên bản đồ.
+- **Bảng thông tin:** chuột phải vào quân, công trình, mỏ, Xưởng Cổ khi không có quân nào chọn bằng chuột. Có tên, phe, máu, nhóm hoặc việc đang làm, hàng đợi, số vàng còn trong mỏ. Đang chọn quân thì chuột phải vẫn ra lệnh. Esc hoặc chuột trái đóng.
+- **Bot:** có dân rảnh thì phân việc, không thì tuyển thêm một dân.
+- **Giả lập:** 11/12 trận cùng bên thắng như trước; "20 quân, Khó" đổi sang bot thắng (816 giây) vì dân rẻ hơn thợ cũ và người chơi giả lập không bấm J.

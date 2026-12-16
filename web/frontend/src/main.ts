@@ -1,8 +1,8 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
   CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, canPlaceFort, isFort, MINES, cellOf, clamp, colOf,
-  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, GROUPS, isTroop, maxHp, step, workshopState, C, R,
-  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Cmd, type Group, type Recruit, type Side, type State, type Tech, type Unit, type Fort, type Works,
+  createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, GROUPS, ROLES, isTroop, isWorker, maxHp, step, workshopState, C, R,
+  RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Cmd, type Group, type Recruit, type Role, type Side, type State, type Tech, type Unit, type Fort, type Works,
 } from '../../shared/core.ts';
 import { createBot, botTick, type Bot, type Level } from '../../shared/bot.ts';
 import { NAME, PROTOCOL, RECONNECT_S, ROOM_CODE, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts';
@@ -119,7 +119,17 @@ function groupsHtml(s: State) {
     const list = troops.filter(u => u.group === g).sort((a, b) => Number(b.lead) - Number(a.lead) || a.id - b.id);
     const title = g ? t('gTitle', { g, n: list.length }) : t('gNone', { n: list.length });
     return `<div class="box col" data-col="${g}"><button type="button" class="colhead${g && !view.sel && view.grp === g ? ' on' : ''}" data-colhead="${g}">${title}</button><div class="chips">${list.map(chip).join('')}</div></div>`;
-  }).join('') + `<p class="note">${t('gHelp')}</p>`;
+  }).join('') + rolesHtml(s) + `<p class="note">${t('gHelp')}</p>`;
+}
+// Dân cư: một cột cho mỗi việc. Học sĩ ở trong thư viện nên chỉ là thẻ tên, kéo ra là rút một người.
+function rolesHtml(s: State) {
+  const side = view.mySide, workers = s.units.filter(u => u.side === side && isWorker(u) && u.hp > 0);
+  const chip = (u: Unit) => `<span class="chip${isPicked(view, u) ? ' on' : ''}"><button type="button" data-unit="${u.id}" aria-pressed="${isPicked(view, u)}">${t('u' + u.kind)} ${u.hp}/${maxHp(u)}</button></span>`;
+  return ROLES.map(r => {
+    const list = workers.filter(u => u.kind === r).sort((a, b) => a.id - b.id), n = r === 'scholar' ? s.scholars[side] : list.length;
+    const chips = r === 'scholar' ? `<span class="chip"><button type="button" data-lib="1">${t('uscholar')}</button></span>`.repeat(n) : list.map(chip).join('');
+    return `<div class="box col" data-role="${r}"><button type="button" class="colhead" data-rolehead="${r}">${t('r_' + r, { n, max: s.level[side] })}</button><div class="chips">${chips}</div></div>`;
+  }).join('');
 }
 
 // Hàng đợi của nhà dân, nhà lính, thư viện: đang xây, đang tuyển gì, còn bao nhiêu chờ.
@@ -221,27 +231,29 @@ $('tabs').addEventListener('click', e => {
   hubTab = b.dataset.tab!; localStorage.setItem('pdk-tab', hubTab); toggleInfo(true);
 });
 // Kéo quân trong bảng chia nhóm. Đang giữ chuột thì bảng không vẽ lại (hudHeld).
+// drag.id -1: một học sĩ kéo ra khỏi thư viện
 let hudHeld = false, drag: { id: number; x: number; y: number; ghost: HTMLElement | null } | null = null, dragged = false;
 const dragIds = (id: number) => (view.sel?.has(id) ? picked().map(u => u.id) : [id]);
 hud.addEventListener('pointerdown', e => {
   hudHeld = true; dragged = false;
-  const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-unit]');
-  drag = chip && e.button === 0 ? { id: Number(chip.dataset.unit), x: e.clientX, y: e.clientY, ghost: null } : null;
+  const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-unit], [data-lib]');
+  drag = chip && e.button === 0 ? { id: chip.dataset.unit ? Number(chip.dataset.unit) : -1, x: e.clientX, y: e.clientY, ghost: null } : null;
 });
 addEventListener('pointermove', e => {
   if (!drag || (!drag.ghost && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5)) return;
   if (!drag.ghost) {
     drag.ghost = document.createElement('div');
     drag.ghost.className = 'ghost';
-    drag.ghost.textContent = t('gDrag', { n: dragIds(drag.id).length });
+    drag.ghost.textContent = t('gDrag', { n: drag.id < 0 ? 1 : dragIds(drag.id).length });
     document.body.append(drag.ghost);
   }
   drag.ghost.style.transform = `translate(${e.clientX + 10}px, ${e.clientY + 10}px)`;
 });
 const endDrag = (e: PointerEvent) => {
   if (drag?.ghost) {
-    const col = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-col]') : null;
-    if (col) assignTo(Number(col.dataset.col) as 0 | Group, dragIds(drag.id));
+    const col = e.type === 'pointerup' ? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-col], [data-role]') : null;
+    if (col?.dataset.role) send({ t: 'job', k: col.dataset.role as Role, ...(drag.id < 0 ? { lib: 1 } : { u: dragIds(drag.id) }) });
+    else if (col && drag.id >= 0) assignTo(Number(col.dataset.col) as 0 | Group, dragIds(drag.id));
     drag.ghost.remove(); dragged = true;
   }
   drag = null;
@@ -251,7 +263,8 @@ addEventListener('pointerup', endDrag);
 addEventListener('pointercancel', endDrag);
 hud.addEventListener('click', e => {
   if (dragged) return;
-  const g = (e.target as HTMLElement).closest<HTMLElement>('[data-unit], [data-lead], [data-colhead]');
+  const g = (e.target as HTMLElement).closest<HTMLElement>('[data-unit], [data-lead], [data-colhead], [data-rolehead]');
+  if (g?.dataset.rolehead && view.sel?.size) send({ t: 'job', k: g.dataset.rolehead as Role, u: picked().map(u => u.id) });
   if (g?.dataset.unit) togglePick(Number(g.dataset.unit));
   else if (g?.dataset.lead) send({ t: 'lead', u: Number(g.dataset.lead) });
   else if (g?.dataset.colhead) {
@@ -276,11 +289,11 @@ function updateBar(s: State) {
   const room = popUsed(s, side) < popCap(s, side);
   setText(barEls.gold, t('gold', { v: Math.floor(gold), rate: num(goldRate(s, side)) }) + ' · ' + t('pop', { n: popUsed(s, side), max: popCap(s, side) }));
   const btns: [string, string, number, boolean][] = [
-    ['hut', 'bHut', CONFIG.hut.cost, huts.length < CONFIG.hut.max], ['miner', 'bMiner', UNIT.miner.cost!, hutReady && room],
-    ['library', 'bLibrary', CONFIG.library.cost, !lib], ['scholar', 'bScholar', UNIT.scholar.cost!, barracksReady(lib) && room && s.scholars[side] + lib!.queue.length < s.level[side]],
+    ['hut', 'bHut', CONFIG.hut.cost, huts.length < CONFIG.hut.max], ['citizen', 'bCitizen', UNIT.citizen.cost!, hutReady && room],
+    ['library', 'bLibrary', CONFIG.library.cost, !lib],
     ['barracks', 'bBarracks', CONFIG.barracks.cost, !b], ['pioneer', 'bPioneer', UNIT.pioneer.cost!, ready],
     ['soldier', 'bSoldier', UNIT.soldier.cost!, ready], ['archer', 'bArcher', UNIT.archer.cost!, ready],
-    ['builder', 'bBuilder', UNIT.builder.cost!, hutReady && room], ['wall', 'bWall', CONFIG.wall.cost, true], ['gate', 'bGate', CONFIG.gate.cost, true],
+    ['wall', 'bWall', CONFIG.wall.cost, true], ['gate', 'bGate', CONFIG.gate.cost, true],
     ['tower', 'bTower', CONFIG.tower.cost, s.forts[side].filter(f => f.kind === 'tower').length < CONFIG.tower.max],
     ...(['spearman', 'cavalry', 'ram'] as const).map(k => [k, 'b' + k, UNIT[k].cost!, ready && s.level[side] >= UNIT[k].level!] as [string, string, number, boolean]),
   ];
@@ -585,7 +598,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'Digit0' && (keys.has('KeyB') || chordOn('B'))) setChord('B0');
   else if (n && chordOn('B0')) { setChord(''); const w = FORT_KEYS[n - 1]; if (w) act(w); }
   else if (n && (keys.has('KeyB') || chordOn('B'))) { setChord(''); const w = BUILD_KEYS[n - 1]; if (w) act(w); }
-  else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('miner'); else if (n === 3) act('scholar'); else if (n === 4) act('builder'); }
+  else if (n && (keys.has('KeyT') || chordOn('T'))) { setChord(n === 2 ? 'T2' : ''); if (n === 1) act('citizen'); }
   else if (n && (keys.has('KeyG') || chordOn('G'))) { setChord(''); if (n <= 5) assignTo(n as Group, picked().map(u => u.id)); }
   else if (n && n <= 5) {                              // bấm hai lần liền: camera nhảy tới chỉ huy của nhóm
     if (digit.n === n && performance.now() - digit.at < 400) {
@@ -602,7 +615,7 @@ addEventListener('keydown', e => {
   }
   else if (e.code === 'KeyX') order('hold');
   else if (e.code === 'KeyC') order('garrison');
-  else if (e.code === 'Escape') { view.placing = ''; setChord(''); }
+  else if (e.code === 'Escape') { view.placing = ''; setChord(''); closeInfo(); }
   else if (e.code === 'KeyR' && view.placing === 'gate') view.turn = view.turn ? 0 : 1;
   else if (e.code === 'KeyI') toggleInfo();
   else if (e.code === 'KeyK' || e.code === 'KeyN') {
@@ -688,9 +701,9 @@ canvas.addEventListener('pointerup', e => {
   const p = worldAt(e), box = view.box, b = box ?? { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
   press = null; view.box = null;
   // Hình quân cao khoảng 1,4 ô phía trên điểm tiếp đất.
-  const under = state.units.filter(u => u.side === view.mySide && (isTroop(u) || u.kind === 'miner') && u.hp > 0 &&
+  const under = state.units.filter(u => u.side === view.mySide && (isTroop(u) || isWorker(u)) && u.hp > 0 &&
     u.x + 0.5 >= b.x0 && u.x - 0.5 <= b.x1 && u.y + 0.2 >= b.y0 && u.y - 1.4 <= b.y1);
-  const troops = under.filter(isTroop), hits = troops.length ? troops : under;   // có lính thì không lấy thợ mỏ
+  const troops = under.filter(isTroop), hits = troops.length ? troops : under;   // có lính thì không lấy dân
   if (!hits.length) {                                  // bấm tháp của mình: mở thẻ Phòng thủ
     if (!box && view.hover >= 0 && towerUnder(view.hover)) { hubTab = 'forts'; toggleInfo(true); }
     return;
@@ -701,12 +714,70 @@ canvas.addEventListener('pointerup', e => {
     if (e.shiftKey) { view.sel ??= new Set(picked().map(v => v.id)); togglePick(u.id); } else view.sel = new Set([u.id]);
   }
 });
+// Bảng thông tin: chuột phải vào quân, công trình, mỏ hoặc Xưởng Cổ khi không có quân nào đang chọn bằng chuột.
+type Thing = { u: number } | { b: Building } | { m: number } | { ws: true };
+let info: (Thing & { x: number; y: number }) | null = null;
+const infoEl = $('info');
+function thingAt(px: number, py: number): Thing | null {
+  const o = viewOrigin(view), x = (px * view.dpr + o.x) / view.cell, y = (py * view.dpr + o.y) / view.cell;
+  const units = state.units.filter(u => u.hp > 0 && Math.abs(u.x - x) <= 0.5 && y >= u.y - 1.6 && y <= u.y + 0.3);
+  if (units.length) return { u: units.reduce((a, c) => (Math.hypot(c.x - x, c.y - 0.6 - y) < Math.hypot(a.x - x, a.y - 0.6 - y) ? c : a)).id };
+  const b = state.buildings.find(b => inBox(b, view.hover));
+  if (b) return { b };
+  const m = MINES.findIndex(m => inBox(m, view.hover));
+  if (m >= 0) return { m };
+  return MAP.structures.some(st => st.kind === 'workshop' && inBox(st, view.hover)) ? { ws: true } : null;
+}
+function drawInfo() {
+  const s = state, side = view.mySide, lines: string[] = [];
+  let title = '';
+  const hp = (v: number, max: number) => lines.push(t('iHp', { hp: Math.max(0, v), max }));
+  if (info && 'u' in info) {
+    const id = info.u, u = s.units.find(v => v.id === id);
+    if (!u) { info = null; } else {
+      const name = t('u' + u.kind);
+      title = u.kind === 'hero' ? t('hero' + u.side) : name[0].toUpperCase() + name.slice(1) + ' · ' + t('side' + u.side);
+      if (u.hp <= 0) lines.push(t('respawn', { s: Math.ceil(u.respawn) })); else hp(u.hp, maxHp(u));
+      if (u.side === side && isTroop(u)) lines.push(u.group ? t('iGroup', { g: u.group, cmd: t('cmd' + s.orders[side][u.group].c) }) : t('iNoGroup'));
+      if (u.hp > 0) lines.push(t(u.atk ? 'iFight' : u.mining ? (u.kind === 'builder' ? 'iBuild' : 'iMine') : u.moving ? 'iWalk' : 'iStill'));
+    }
+  } else if (info && 'b' in info) {
+    const b = info.b;
+    if (!s.buildings.includes(b)) info = null;
+    else {
+      title = (b.kind === 'house' ? t('iHouse') : t(b.kind)) + ' · ' + t('side' + b.side);
+      if (b.hp >= 0) hp(b.hp, b.max); else lines.push(t('iUnseen'));
+      const w = b as Barracks;
+      if (b.kind !== 'house' && b.side === side) {
+        if (!barracksReady(w)) lines.push(t('qBuild', { w: t(b.kind).toLowerCase(), p: Math.floor(w.t / CONFIG[w.kind].build * 100) }));
+        else if (w.kind === 'tower') lines.push(t('iCrew', { n: w.crew, max: w.lv }));
+        else if (w.queue?.length) lines.push(t('iQueue', { list: w.queue.map(j => t('u' + j.kind)).join(', ') }));
+        if (w.kind === 'library') lines.push(t('r_scholar', { n: s.scholars[side], max: s.level[side] }));
+      }
+    }
+  } else if (info && 'm' in info) {
+    title = t('mine'); lines.push(t('iGold', { n: Math.floor(s.mineGold[info.m] ?? 0) }));
+  } else if (info) {
+    title = t('hWorkshop'); lines.push(s.ws ? t('iHeld', { side: t('side' + s.ws) }) : t('iFree'));
+  }
+  infoEl.classList.toggle('hidden', !info);
+  if (!info) return;
+  const html = `<h2>${esc(title)}</h2>` + lines.map(l => `<p>${l}</p>`).join('');
+  if (infoEl.innerHTML !== html) infoEl.innerHTML = html;
+  infoEl.style.left = Math.min(info.x + 12, innerWidth - infoEl.offsetWidth - 8) + 'px';
+  infoEl.style.top = Math.min(info.y + 12, innerHeight - infoEl.offsetHeight - 8) + 'px';
+}
+const closeInfo = () => { info = null; infoEl.classList.add('hidden'); };
+canvas.addEventListener('pointerdown', e => { if (e.button === 0) closeInfo(); });
 canvas.addEventListener('contextmenu', e => {
   e.preventDefault();
+  closeInfo();
   if (view.placing) { view.placing = ''; view.wallFrom = -1; return; }
   if (view.hover < 0 || play === 'lobby' || ended) return;
   const who = picked(), ids = (k: string) => who.filter(u => u.kind === k).map(u => u.id);
   const tower = towerUnder(view.hover), mine = MINES.findIndex(m => inBox(m, view.hover));
+  const thing = view.sel?.size ? null : thingAt(e.offsetX, e.offsetY);
+  if (thing) { info = { ...thing, x: e.clientX, y: e.clientY }; drawInfo(); return; }
   if (tower && ids('archer').length) send({ t: 'tower', do: 'in', c: idx(tower.x, tower.y), u: ids('archer') });   // cung thủ vào tháp
   else if (mine >= 0 && ids('miner').length) send({ t: 'mine', k: mine, u: ids('miner') });                         // thợ mỏ sang mỏ khác
   else order('hold', view.hover);
@@ -761,6 +832,7 @@ function frame(now: number) {
   drawMini(mini, state, view, alerts(now));
   updateHud(state);
   updateBar(state);
+  if (info) drawInfo();
   requestAnimationFrame(frame);
 }
 

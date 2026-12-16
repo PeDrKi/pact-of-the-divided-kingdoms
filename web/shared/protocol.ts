@@ -1,9 +1,9 @@
 // Hợp đồng giữa frontend và backend: tin nhắn WebSocket và dữ liệu API.
 // Sửa một bên mà quên bên kia thì `npm run typecheck` báo lỗi.
-import type { Cmd, Group, Recruit, Side, Snapshot, Tech, Works } from './core.ts';
+import type { Cmd, Group, Recruit, Role, Side, Snapshot, Tech, Works } from './core.ts';
 
 // Tăng mỗi khi đổi tin nhắn, ảnh chụp hoặc luật trong core.ts. Trình duyệt và máy chủ lệch số thì không vào trận.
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
 export const RECONNECT_S = 60;   // rớt mạng giữa trận: máy chủ chờ chừng này giây cho vào lại rồi mới xử thua
 export const ROOM_CODE = /^[A-Z0-9]{4,8}$/;
 export const NAME = /^[\p{L}\p{N} _-]{2,20}$/u;
@@ -19,6 +19,7 @@ export type ClientMsg =
   | { t: 'wall'; a: number; z: number }                  // đoạn tường từ ô a tới ô z
   | { t: 'tower'; do: 'in'; c: number; u: number[] }     // c: ô gốc của tháp; u: cung thủ đi vào
   | { t: 'tower'; do: 'out' | 'up'; c: number }
+  | { t: 'job'; k: Role; u?: number[]; lib?: number }      // phân việc cho dân; lib: số học sĩ rút khỏi thư viện
   | { t: 'mine'; k: number; u: number[] }                // điều thợ mỏ sang mỏ số k
   | { t: 'recruit'; kind: Recruit }                      // quân mới chưa có nhóm
   | { t: 'order'; c: Cmd; g: Group; cell?: number }      // cả nhóm; hold không có cell: giữ tại chỗ

@@ -5,7 +5,7 @@ import {
   C, CONFIG, GATES, MAP, R, UNIT, Z0, Z1, applyInput, applySnapshot, canCapture, canPlaceBarracks, canPlaceFort, center, colOf, rowOf, createState, barracksReady,
   MINES, TECH, allWorks, dist, hasTech, houseOf, idx, nearestTarget, popCap, popUsed, snapshot, step,
 } from './core.ts';
-import type { Recruit, Side, State, Tech, Works } from './core.ts';
+import type { Recruit, Role, Side, State, Tech, Works } from './core.ts';
 
 export type Level = 'easy' | 'normal' | 'hard';
 // Người tạo game chốt 11/12/2026: vàng của bot so với người chơi, giây giữa hai đợt đánh,
@@ -100,6 +100,13 @@ function nearest(x: number, y: number, ok: (c: number, r: number) => boolean) {
   return best;
 }
 
+// Có dân rảnh thì phân việc, không thì tuyển thêm một dân (chưa có ai đang chờ tuyển).
+function hire(s: State, gold: number, count: (k: Recruit) => number, role: Role) {
+  const idle = s.units.find(u => u.side === SIDE && u.kind === 'citizen' && u.hp > 0);
+  if (idle) send(s, { t: 'job', k: role, u: [idle.id] });
+  else if (!count('citizen') && gold >= UNIT.citizen.cost!) send(s, { t: 'recruit', kind: 'citizen' });
+}
+
 // Thứ tự: nhà dân, đủ thợ mỏ, nhà lính, lính mở đất, rồi quân đánh. Gần hết chỗ thì xây thêm nhà dân.
 function economy(s: State, b: Bot) {
   const gold = s.gold[SIDE], huts = s.huts[SIDE], bk = s.barracks[SIDE], lib = s.library[SIDE];
@@ -112,15 +119,15 @@ function economy(s: State, b: Bot) {
   if (!huts.length) return build('hut', idx(449, 153));
   const building = huts.some(h => h.t < CONFIG.hut.build);
   if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(447, 157)); return; }
-  if (count('miner') < MINERS) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
+  if (count('miner') < MINERS) return hire(s, gold, count, 'miner');
   if (!bk) return build('barracks', idx(432, 131));
   if (barracksReady(bk) && defend(s, b, gold, count)) return;
   if (bk.queue.length >= 2) return;
-  if (count('miner') < LEVELS[b.level].miners && s.mineGold[SIDE - 1] > 0) { if (gold >= UNIT.miner.cost!) send(s, { t: 'recruit', kind: 'miner' }); return; }
+  if (count('miner') < LEVELS[b.level].miners && s.mineGold[SIDE - 1] > 0) return hire(s, gold, count, 'miner');
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
   if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
     if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(448, 144)); }
-    else if (count('scholar') + s.scholars[SIDE] < s.level[SIDE] && gold >= UNIT.scholar.cost!) send(s, { t: 'recruit', kind: 'scholar' });
+    else if (barracksReady(lib) && s.scholars[SIDE] < s.level[SIDE]) hire(s, gold, count, 'scholar');
   }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
   const army = s.units.filter(u => u.side === SIDE && u.group === 1).length;   // có ít nhất 3 quân rồi mới để dành nâng nhà
@@ -143,7 +150,7 @@ function defend(s: State, b: Bot, gold: number, count: (k: Recruit) => number) {
   const empty = towers.find(f => barracksReady(f) && f.crew + archers.filter(u => u.into === idx(f.x, f.y)).length < f.lv);
   const free = archers.filter(u => u.into < 0);
   if (empty && free.length) send(s, { t: 'tower', do: 'in', c: idx(empty.x, empty.y), u: free.map(u => u.id) });
-  if (!count('builder')) { if (gold >= UNIT.builder.cost!) send(s, { t: 'recruit', kind: 'builder' }); return true; }
+  if (!count('builder')) { hire(s, gold, count, 'builder'); return true; }
   if (empty && !free.length && !count('archer')) { if (gold >= UNIT.archer.cost!) send(s, { t: 'recruit', kind: 'archer', g: 1 }); return true; }
   const army = s.units.filter(u => u.side === SIDE && u.group === 1).length;
   if (towers.length < L.towers && army >= towers.length * 2) {             // tháp đầu xây ngay, các tháp sau khi đã có quân
