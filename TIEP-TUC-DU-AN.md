@@ -296,7 +296,7 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 
 ### Phân công dân cư và bảng thông tin chuột phải · 16/12/2026
 
-**Người tạo game yêu cầu 16/12/2026.** Giá dân 20 vàng, 3 giây là số tạm, chờ người tạo game duyệt. PROTOCOL lên 14: phải deploy Cloudflare trước khi gộp.
+**Người tạo game yêu cầu 16/12/2026.** Giá dân 20 vàng, 3 giây được người tạo game duyệt cùng ngày. PROTOCOL lên 14: phải deploy Cloudflare trước khi gộp.
 - **Dân:** không tuyển thẳng thợ mỏ, học sĩ, thợ xây nữa. T+1 tuyển dân ở nhà dân (`UNIT.citizen`), dân ra đứng rảnh dưới cửa nhà. Tin nhắn `job` đổi việc, không mất vàng: dân rảnh, thợ mỏ, thợ xây đổi tại chỗ; vào thư viện thành một học sĩ (vẫn giới hạn theo cấp); `lib` rút học sĩ ra ở cửa thư viện. Dân rảnh vẫn chiếm chỗ ở.
 - **Thẻ Phân công** (trước là Nhóm quân, phím N): các cột nhóm cho lính, thêm cột Dân rảnh, Thợ mỏ, Học sĩ, Thợ xây. Kéo thẻ sang cột khác, hoặc chọn rồi bấm tên cột. Dân chọn được bằng chuột trên bản đồ.
 - **Bảng thông tin:** chuột phải vào quân, công trình, mỏ, Xưởng Cổ khi không có quân nào chọn bằng chuột. Có tên, phe, máu, nhóm hoặc việc đang làm, hàng đợi, số vàng còn trong mỏ. Đang chọn quân thì chuột phải vẫn ra lệnh. Esc hoặc chuột trái đóng.
