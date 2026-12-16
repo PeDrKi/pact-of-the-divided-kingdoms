@@ -1,6 +1,6 @@
 // Vẽ bản đồ lên canvas. Chỉ đọc trạng thái, không đổi gì.
 import {
-  C, CONFIG, FACE, GATES, MAP, MINES, N, R, UNIT, Z0, Z1, barracksReady, boxOf, canPlaceBarracks, canPlaceFort, isFort, wallLine, cellOf, clamp, colOf, dist, homeSide, houseOf, idx, isTroop, maxHp, rowOf, statOf, workshopState,
+  C, CONFIG, FACE, GATES, MAP, MINES, N, R, UNIT, Z0, Z1, barracksReady, boxOf, canPlaceBarracks, canPlaceFort, isFort, wallLine, cellOf, clamp, colOf, dist, homeSide, houseOf, idx, isTroop, isWorker, maxHp, rowOf, statOf, workshopState,
   type Barracks, type Building, type Group, type Side, type State, type Unit, type Works,
 } from '../../shared/core.ts';
 import { t } from './i18n.ts';
@@ -12,7 +12,7 @@ export interface View { cell: number; zoom: number; camX: number; camY: number; 
   box: { x0: number; y0: number; x1: number; y1: number } | null }   // khung kéo chuột, tính bằng ô
 
 export const isPicked = (v: View, u: Unit) =>
-  u.side === v.mySide && u.hp > 0 && (v.sel ? v.sel.has(u.id) && (isTroop(u) || u.kind === 'miner') : isTroop(u) && u.group === v.grp);
+  u.side === v.mySide && u.hp > 0 && (v.sel ? v.sel.has(u.id) && (isTroop(u) || isWorker(u)) : isTroop(u) && u.group === v.grp);
 
 const COL = {
   side: ['#9a9da2', '#1658eb', '#e62932'],
@@ -134,7 +134,7 @@ function drawUnit(u: Unit) {
     hpBar(x, top - k * (ram ? 0.3 : 0.9), k * 1.1, u.hp, maxHp(u));
     return;
   }
-  const builder = u.kind === 'builder', miner = u.kind === 'miner' || builder, archer = u.kind === 'archer', pioneer = u.kind === 'pioneer', spear = u.kind === 'spearman';
+  const builder = u.kind === 'builder', citizen = u.kind === 'citizen', miner = u.kind === 'miner' || builder || citizen, archer = u.kind === 'archer', pioneer = u.kind === 'pioneer', spear = u.kind === 'spearman';
   const w = k * (miner || archer || pioneer || spear ? 0.55 : 0.75), h = k * (miner ? 0.9 : 1.25), top = y - h;
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.strokeStyle = COL.dark[u.side];
   ctx.fillRect(x - w / 2, top, w, h); ctx.strokeRect(x - w / 2, top, w, h);
@@ -143,6 +143,7 @@ function drawUnit(u: Unit) {
   } else if (archer) {                                        // cung cong về phía đang nhìn
     const a0 = sx > 0 ? 0 : Math.PI;
     ctx.beginPath(); ctx.arc(x - sx * w * 0.3, top + h * 0.5, w * 0.95, a0 - 0.9, a0 + 0.9); ctx.stroke();
+  } else if (citizen) {                                       // dân rảnh: không mũ
   } else if (miner) {                                                // thợ mỏ mũ vàng, thợ xây mũ cam; gõ cuốc khi đang làm
     ctx.fillStyle = builder ? '#ff8a1f' : COL.mine; ctx.fillRect(x - w / 2, top - k * 0.22, w, k * 0.24); ctx.strokeRect(x - w / 2, top - k * 0.22, w, k * 0.24);
     if (u.mining && (performance.now() / 300 | 0) % 2) { ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.3); ctx.lineTo(x + w, top + h * 0.7); ctx.stroke(); }

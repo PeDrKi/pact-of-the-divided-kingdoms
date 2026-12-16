@@ -30,6 +30,10 @@
   }
   /* Bảng chia nhóm */
   #hud { max-height: 42vh; overflow: auto; }
+  #info { position: fixed; z-index: 20; min-width: 170px; max-width: 260px; padding: 6px 10px; background: #fff; border: 1px solid #9aa4b2; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.18); font-size: 12px; pointer-events: none; }
+  #info.hidden { display: none; }
+  #info h2 { margin: 0 0 2px; font-size: 13px; }
+  #info p { margin: 0; }
   .col { min-height: 56px; padding: 4px; border: 1px dashed #c6ccd5; border-radius: 6px; }
   .box .colhead { width: 100%; text-align: left; margin: 0 0 4px; }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -105,10 +109,11 @@
 </div>
 <div id="warn"></div>
 <div id="stage"><canvas id="map" aria-label="Bản đồ"></canvas><canvas id="mini" aria-label="Bản đồ nhỏ"></canvas><span id="msg"></span></div>
+<div id="info" class="hidden" role="status"></div>
 <div id="bar">
   <span id="gold"></span>
   <button type="button" data-act="hut"><kbd>B1</kbd> <span></span></button>
-  <button type="button" data-act="miner"><kbd>T1</kbd> <span></span></button>
+  <button type="button" data-act="citizen"><kbd>T1</kbd> <span></span></button>
   <button type="button" data-act="barracks"><kbd>B2</kbd> <span></span></button>
   <button type="button" data-act="pioneer"><kbd>T2·1</kbd> <span></span></button>
   <button type="button" data-act="soldier"><kbd>T2·2</kbd> <span></span></button>
@@ -117,8 +122,6 @@
   <button type="button" data-act="cavalry"><kbd>T2·5</kbd> <span></span></button>
   <button type="button" data-act="ram"><kbd>T2·6</kbd> <span></span></button>
   <button type="button" data-act="library"><kbd>B3</kbd> <span></span></button>
-  <button type="button" data-act="scholar"><kbd>T3</kbd> <span></span></button>
-  <button type="button" data-act="builder"><kbd>T4</kbd> <span></span></button>
   <button type="button" data-act="wall"><kbd>B01</kbd> <span></span></button>
   <button type="button" data-act="gate"><kbd>B02</kbd> <span></span></button>
   <button type="button" data-act="tower"><kbd>B03</kbd> <span></span></button>

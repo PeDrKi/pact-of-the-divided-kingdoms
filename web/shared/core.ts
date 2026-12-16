@@ -3,7 +3,8 @@
 
 // ===== Kiểu dữ liệu =====
 export type Side = 1 | 2;
-export type Kind = 'hero' | 'miner' | 'soldier' | 'archer' | 'pioneer' | 'spearman' | 'cavalry' | 'ram' | 'scholar' | 'builder';
+export type Kind = 'hero' | 'miner' | 'soldier' | 'archer' | 'pioneer' | 'spearman' | 'cavalry' | 'ram' | 'scholar' | 'builder' | 'citizen';
+export type Role = 'citizen' | 'miner' | 'scholar' | 'builder';   // việc của dân: rảnh, đào mỏ, ngồi thư viện, xây
 export type Recruit = Exclude<Kind, 'hero'>;
 export type Tech = 'shield' | 'forge' | 'longbow' | 'ironArrow' | 'warhorse' | 'gallop' | 'pickaxe' | 'banner' | 'heavyShot';
 export type Fort = 'wall' | 'gate' | 'tower';           // công trình phòng thủ: thợ xây mới xây được
@@ -137,10 +138,13 @@ export const UNIT: Record<Kind, UnitStats> = {
   ram:      { cost: 150, train: 10, hp: 20, speed: 1.5, sight: 7, level: 3, siege: true,
               attack: 8, windup: 1, cooldown: 2, range: 0.9, aggro: 6, leash: 8 },
   scholar:  { cost: 30, train: 4, hp: 1, speed: 0, sight: 0 },   // học sĩ: không ra bản đồ, chỉ là số trong thư viện
+  citizen:  { cost: 20, train: 3, hp: 5, speed: 3, sight: 5 },   // dân: tuyển ở nhà dân rồi phân việc, đổi việc không mất vàng
   builder:  { cost: 30, train: 4, hp: 5, speed: 3, sight: 5 },   // thợ xây: tự tìm công trình phòng thủ chưa xong
 };
-export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer', 'spearman', 'cavalry', 'ram', 'scholar', 'builder'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
-export const RECRUITS = KINDS.slice(1) as Recruit[];
+export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer', 'spearman', 'cavalry', 'ram', 'scholar', 'builder', 'citizen'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
+export const ROLES: Role[] = ['citizen', 'miner', 'scholar', 'builder'];
+export const isWorker = (u: { kind: Kind }) => u.kind === 'citizen' || u.kind === 'miner' || u.kind === 'builder';   // dân trên bản đồ (học sĩ chỉ là con số)
+export const RECRUITS = KINDS.slice(1).filter(k => k !== 'miner' && k !== 'scholar' && k !== 'builder') as Recruit[];   // thợ không tuyển thẳng, chỉ phân việc cho dân
 
 // Chỉ số thật của một quân: chỉ số gốc cộng các nâng cấp có lúc nó được tuyển.
 const statCache = new Map<string, UnitStats & { gold: number; capture: number }>();
@@ -190,7 +194,7 @@ export const C = MAP.cols, R = MAP.rows, N = C * R;
 export const Z0 = MAP.zones[0], Z1 = MAP.zones[0] + MAP.zones[1];
 export const SIDES: Side[] = [1, 2];
 export const GROUPS: Group[] = [1, 2, 3, 4, 5];
-export const isTroop = (u: { kind: Kind }) => u.kind !== 'hero' && u.kind !== 'miner' && u.kind !== 'scholar' && u.kind !== 'builder';   // quân chọn được, vào nhóm được
+export const isTroop = (u: { kind: Kind }) => u.kind !== 'hero' && u.kind !== 'scholar' && !isWorker(u);   // quân chọn được, vào nhóm được
 export const idx = (c: number, r: number) => r * C + c;
 export const colOf = (i: number) => i % C;
 export const rowOf = (i: number) => (i - (i % C)) / C;
@@ -937,20 +941,43 @@ export const barracksReady = (b: Barracks | null) => !!b && b.t >= CONFIG[b.kind
 export const doorLinked = (s: State, side: Side, b: Barracks) => s.owner[b.door] === side && s.linked[side][b.door] === 1;
 
 function recruit(s: State, side: Side, kind: Recruit, group: 0 | Group = 0) {
-  // Thợ mỏ ra từ nhà dân rảnh nhất, gần mỏ nhất; học sĩ ở thư viện; lính ở nhà lính.
-  const at = kind === 'miner' || kind === 'builder' ? 'hut' : kind === 'scholar' ? 'library' : 'barracks', cost = UNIT[kind].cost!, m = mineOf(side);
+  // Dân ra từ nhà dân rảnh nhất, gần mỏ nhất; lính ở nhà lính.
+  const at = kind === 'citizen' ? 'hut' : 'barracks', cost = UNIT[kind].cost!, m = mineOf(side);
   const b = at === 'hut'
     ? s.huts[side].filter(h => barracksReady(h)).sort((p, q) => p.queue.length - q.queue.length || dist(p, m) - dist(q, m))[0]
     : works(s, at)[side];
-  if (!b || !barracksReady(b)) return say(s, side, at === 'hut' ? 'mNeedHut' : at === 'library' ? 'mNeedLibrary' : 'mNeedBarracks');
+  if (!b || !barracksReady(b)) return say(s, side, at === 'hut' ? 'mNeedHut' : 'mNeedBarracks');
   if ((UNIT[kind].level ?? 1) > s.level[side]) return say(s, side, 'mNeedLevel', { n: UNIT[kind].level! });
-  if (kind === 'scholar' && s.scholars[side] + b.queue.length >= s.level[side]) return say(s, side, 'mMaxScholars', { n: s.level[side] });
   if (popUsed(s, side) >= popCap(s, side)) return say(s, side, 'mNoRoom');
   if (b.queue.length >= CONFIG.queueMax) return say(s, side, 'mQueueFull', { n: CONFIG.queueMax });
   if (s.gold[side] < cost) return say(s, side, 'mNoGold', { n: Math.ceil(cost - s.gold[side]) });
   s.gold[side] -= cost;
   b.queue.push({ kind, t: 0, group });
   return true;
+}
+
+// Phân việc cho dân, không mất vàng. Vào thư viện thì thành một học sĩ (con số); rút học sĩ ra thì người đó ra ở cửa thư viện.
+function assignRole(s: State, side: Side, ids: number[], role: Role, fromLibrary = 0) {
+  const lib = s.library[side];
+  for (let n = 0; n < fromLibrary && role !== 'scholar' && lib && s.scholars[side] > 0; n++) {
+    const d = center(lib.door);
+    s.scholars[side]--;
+    setRole(s, addUnit(s, 'citizen', side, d.x, d.y), role);
+  }
+  for (const u of s.units.filter(u => u.side === side && u.hp > 0 && isWorker(u) && ids.includes(u.id))) {
+    if (role !== 'scholar') { setRole(s, u, role); continue; }
+    if (!barracksReady(lib)) return say(s, side, 'mNeedLibrary');
+    if (s.scholars[side] >= s.level[side]) return say(s, side, 'mMaxScholars', { n: s.level[side] });
+    s.units = s.units.filter(v => v !== u); s.scholars[side]++;
+  }
+  return true;
+}
+function setRole(s: State, u: Unit, role: Exclude<Role, 'scholar'>) {
+  if (u.kind === role) return;
+  Object.assign(u, { kind: role, mining: false, returning: false, path: null, hold: null, mine: -1 });
+  u.hp = Math.min(u.hp, statOf(u).hp);
+  if (role === 'miner') { const k = bestMine(s, u); sendToMine(s, u, k < 0 ? u.side - 1 : k); }
+  else if (role === 'citizen') orderMove(s, u.side, [u], cellOf(u.x, u.y));    // dân rảnh đứng lại tại chỗ
 }
 
 // Nâng vương quốc: trả vàng + Tri thức ngay, chờ đủ giây thì lên cấp và nhà thêm máu.
@@ -994,9 +1021,8 @@ function produce(s: State, dt: number) {
     job.t += dt;
     if (job.t < UNIT[job.kind].train!) continue;
     b.queue.shift();
-    if (job.kind === 'scholar') { s.scholars[side]++; continue; }
     const door = center(b.door);
-    if (job.kind === 'miner' || job.kind === 'builder') { addUnit(s, job.kind, side, door.x, door.y); continue; }
+    if (job.kind === 'citizen') { orderMove(s, side, [addUnit(s, 'citizen', side, door.x, door.y)], idx(colOf(b.door), Math.min(R - 1, rowOf(b.door) + 1))); continue; }
     const u = addUnit(s, job.kind, side, door.x, door.y, job.group), ord: Order = job.group ? s.orders[side][job.group] : { c: 'hold', cell: -1 };
     u.cmd = ord.c;
     if (u.kind === 'pioneer') u.roam = ord.c === 'garrison' ? 0 : ord.c === 'advance' ? 2 : 1;
@@ -1195,6 +1221,8 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
     else { for (const u of miners) sendToMine(s, u, m.k); s.msg[side] = null; }
   } else if (m.t === 'build' && typeof m.c === 'number' && typeof m.r === 'number')
     placeBarracks(s, side, m.c, m.r, m.b === 'hut' || m.b === 'library' ? m.b : 'barracks');
+  else if (m.t === 'job' && ROLES.includes(m.k as Role))
+    assignRole(s, side, Array.isArray(m.u) ? m.u.map(Number) : [], m.k as Role, Math.min(9, Math.max(0, Math.floor(Number(m.lib) || 0))));
   else if (m.t === 'recruit' && RECRUITS.includes(m.kind as Recruit))
     recruit(s, side, m.kind as Recruit, groupOk(m.g) ? m.g : 0);   // người chơi không gửi g: quân mới chưa có nhóm; bot thì có
   else if (m.t === 'upgrade') upgradeKingdom(s, side);
@@ -1407,9 +1435,10 @@ export function selfTest() {
   ok(placeBarracks(e, 1, 64, 116) && e.gold[1] === 200 - CONFIG.barracks.cost, 'barracks cost');
   ok(!placeBarracks(e, 1, 64, 122) && e.blocked[idx(65, 117)], 'one barracks');
   run(e, CONFIG.barracks.build - 0.5);
-  ok(!recruit(e, 1, 'miner'), 'still building');
+  ok(!recruit(e, 1, 'soldier'), 'still building');
   run(e, 0.6); e.gold[1] = 500;
-  ok(!recruit(e, 1, 'miner') && e.msg[1]?.key === 'mNeedHut', 'miner needs hut');
+  ok(!recruit(e, 1, 'citizen') && e.msg[1]?.key === 'mNeedHut', 'citizen needs hut');
+  ok(!RECRUITS.includes('miner') && !RECRUITS.includes('scholar') && !RECRUITS.includes('builder'), 'workers are not recruited');
   ok(!recruit(e, 1, 'soldier') && e.msg[1]?.key === 'mNoRoom', 'no room without houses');
   ok(placeBarracks(e, 1, 62, 153, 'hut') && placeBarracks(e, 1, 62, 159, 'hut') && e.huts[1].length === 2, 'two houses');
   run(e, CONFIG.hut.build + 0.1); e.gold[1] = 500;
@@ -1417,8 +1446,12 @@ export function selfTest() {
   ok(recruit(e, 1, 'soldier') && recruit(e, 1, 'pioneer') && e.gold[1] === 500 - 110 && popUsed(e, 1) === 2, 'recruit');
   run(e, UNIT.soldier.train! + 0.1);
   ok(e.units.some(u => u.side === 1 && u.kind === 'soldier'), 'soldier spawned');
-  ok(recruit(e, 1, 'miner') && recruit(e, 1, 'miner') && e.huts[1].every(h => h.queue.length === 1), 'recruit miners');
-  run(e, UNIT.miner.train! * 2 + 12);
+  ok(recruit(e, 1, 'citizen') && recruit(e, 1, 'citizen') && e.huts[1].every(h => h.queue.length === 1), 'recruit citizens');
+  run(e, UNIT.citizen.train! + 0.1);
+  const idle = e.units.filter(u => u.side === 1 && u.kind === 'citizen');
+  ok(idle.length === 2 && idle.every(u => !isTroop(u) && u.hold != null), 'citizens wait');
+  applyInput(e, 1, { t: 'job', k: 'miner', u: idle.map(u => u.id) });
+  run(e, 18);
   ok(e.units.filter(u => mine(u) && u.mining).length === 2, 'miners mining');
   const g0 = e.gold[1]; run(e, 1);
   ok(Math.abs(e.gold[1] - g0 - 2) < 0.05, 'gold income');
@@ -1645,15 +1678,22 @@ export function selfTest() {
   lb.gold[1] = 1000; placeBarracks(lb, 1, 62, 153, 'hut');
   ok(placeBarracks(lb, 1, 64, 116, 'library') && !placeBarracks(lb, 1, 64, 122, 'library') && lb.msg[1]?.key === 'mOneLibrary', 'one library');
   run(lb, CONFIG.library.build + 0.1); lb.gold[1] = 1000;
-  ok(recruit(lb, 1, 'scholar') && !recruit(lb, 1, 'scholar') && lb.msg[1]?.key === 'mMaxScholars', 'scholars per level');
-  run(lb, UNIT.scholar.train! + 0.1);
-  ok(lb.scholars[1] === 1 && !lb.units.some(u => u.kind === 'scholar') && knowledgeRate(lb, 1) === 1.25, 'scholar knowledge');
-  lb.level[1] = 3;
-  ok(recruit(lb, 1, 'scholar') && recruit(lb, 1, 'scholar') && !recruit(lb, 1, 'scholar'), 'scholars level 3');
+  const cz = (k: Kind = 'citizen') => lb.units.filter(u => u.side === 1 && u.kind === k);
+  for (let n = 0; n < 3; n++) recruit(lb, 1, 'citizen');
+  run(lb, UNIT.citizen.train! * 3 + 0.1);
+  applyInput(lb, 1, { t: 'job', k: 'scholar', u: cz().map(u => u.id) });
+  ok(lb.scholars[1] === 1 && cz().length === 2 && lb.msg[1]?.key === 'mMaxScholars', 'scholars per level');
+  ok(!lb.units.some(u => u.kind === 'scholar') && knowledgeRate(lb, 1) === 1.25, 'scholar knowledge');
+  lb.level[1] = 3; applyInput(lb, 1, { t: 'job', k: 'scholar', u: cz().map(u => u.id) });
+  ok(lb.scholars[1] === 3 && !cz().length, 'scholars level 3');
+  applyInput(lb, 1, { t: 'job', k: 'builder', lib: 1 });
+  ok(lb.scholars[1] === 2 && cz('builder').length === 1, 'scholar leaves the library');
+  applyInput(lb, 1, { t: 'job', k: 'miner', u: [cz('builder')[0].id] });
+  ok(cz('miner').length === 1 && cz('miner')[0].mine >= 0 && !cz('builder').length && lb.gold[1] === 1000 - 3 * UNIT.citizen.cost!, 'change job for free');
   addUnit(lb, 'soldier', 1, 60.5, 110.5); addUnit(lb, 'soldier', 1, 60.5, 111.5);
-  ok(popUsed(lb, 1) === 5 && !recruit(lb, 1, 'miner') && lb.msg[1]?.key === 'mNoRoom', 'population cap');
+  ok(popUsed(lb, 1) === 5 && !recruit(lb, 1, 'citizen') && lb.msg[1]?.key === 'mNoRoom', 'population cap');
   const ls = createState(); applySnapshot(ls, JSON.parse(JSON.stringify(snapshot(lb, 1, true))));
-  ok(ls.library[1] && ls.scholars[1] === 1 && ls.huts[1].length === 1 && ls.library[1].queue.length === 2, 'snapshot library');
+  ok(ls.library[1] && ls.scholars[1] === 2 && ls.huts[1].length === 1 && ls.units.some(u => u.kind === 'miner'), 'snapshot library');
   destroyBarracks(lb, lb.library[1]!);
   ok(lb.scholars[1] === 0 && !lb.library[1], 'library lost');
 
