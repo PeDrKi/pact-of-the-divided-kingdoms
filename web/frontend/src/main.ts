@@ -543,6 +543,19 @@ function pushMove() {
   send({ t: 'move', ...mv });
 }
 
+// Bấm hai lần liền cùng một phím đi: vua lướt về hướng đó.
+const DASH: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
+let tap = { code: '', at: 0 };
+function tapDash(code: string) {
+  const now = performance.now(), dir = DASH[code];
+  if (!dir) return;
+  if (tap.code === code && now - tap.at < 250) {
+    tap = { code: '', at: 0 }; follow = true;
+    if (play === 'online' && ws?.readyState === WebSocket.OPEN) smooth.dash(...dir);
+    send({ t: 'dash', dx: dir[0], dy: dir[1] });
+  } else tap = { code, at: now };
+}
+
 let digit = { n: 0, at: 0 };
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
@@ -554,6 +567,8 @@ addEventListener('keydown', e => {
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); follow = true;
   }
   if (e.repeat) return;
+  tapDash(e.code);
+  if (e.code === 'KeyJ') send({ t: 'hit', on: true });
   if (e.shiftKey) {
     if (play !== 'solo') return;
     if (e.code === 'KeyR') startSolo();
@@ -595,8 +610,8 @@ addEventListener('keydown', e => {
     if (hubOpen && hubTab === tab) toggleInfo(false); else { hubTab = tab; toggleInfo(true); }
   }
 });
-addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') pushMove(); });
-addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') pushMove(); });
+addEventListener('keyup', e => { keys.delete(e.code); if (play !== 'lobby') { pushMove(); if (e.code === 'KeyJ') send({ t: 'hit', on: false }); } });
+addEventListener('blur', () => { keys.clear(); if (play !== 'lobby') { pushMove(); send({ t: 'hit', on: false }); } });
 // Camera chạy dưới con trỏ đứng yên, nên ô dưới chuột tính lại mỗi khung hình từ vị trí chuột.
 let mouse: { x: number; y: number } | null = null;
 function updateHover() {

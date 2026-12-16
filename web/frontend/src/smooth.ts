@@ -2,7 +2,7 @@
 // - quân được vẽ chậm hơn một chút và trượt đều giữa hai ảnh chụp; mạng càng chập chờn thì trễ càng nhiều;
 // - vua của mình đi ngay khi bấm phím, rồi được kéo dần về đúng chỗ máy chủ báo.
 // Chỉ đổi x, y để vẽ và để bấm chuột trúng hình. Luật vẫn do máy chủ tính.
-import { walkHero, type Move, type Side, type State } from '../../shared/core.ts';
+import { askDash, newDash, walkHero, type Move, type Side, type State } from '../../shared/core.ts';
 
 interface Sample { t: number; x: number; y: number }
 const MIN_DELAY = 60, MAX_DELAY = 250, AHEAD = 120;   // ms: trễ khi vẽ, và phần đoán thêm khi gói kế tiếp chưa tới
@@ -15,7 +15,10 @@ export function createSmooth() {
   let late: number[] = [], play = NaN, delay = 100, lastPush = -Infinity;
   let king: Sample | null = null, trail: Sample[] = [], real: Sample | null = null, movedAt = 0;
 
+  const dash = newDash();
+
   return {
+    dash(dx: number, dy: number) { askDash(dash, dx, dy); },
     get delay() { return delay; },
 
     // Gọi ngay sau applySnapshot, khi s đang giữ vị trí thật.
@@ -70,8 +73,8 @@ export function createSmooth() {
       if (!king || !real) return;
       if (h.hp > 0 && !s.winner && now - lastPush < STALL_MS) {          // mất tín hiệu thì vua đứng lại, không tự đi tiếp
         const ghost = { ...h, x: king.x, y: king.y };
-        walkHero(s, ghost, mv, dt);
-        if (mv.dx || mv.dy) {
+        walkHero(s, ghost, mv, dash, dt);
+        if (mv.dx || mv.dy || dash.t) {
           movedAt = now; h.face = ghost.face; h.moving = true;
           if (ghost.x === king.x && ghost.y === king.y && Math.hypot(real.x - king.x, real.y - king.y) > 0.3) {   // lệch vào mép tường: về chỗ thật
             ghost.x = real.x; ghost.y = real.y;

@@ -25,7 +25,7 @@ const COL = {
 };
 
 let ctx: CanvasRenderingContext2D;
-let view: View;
+let view: View, dashCd = 0;                                   // giây chờ lướt của vua mình
 
 // Khung nhìn phủ kín vùng chơi. Cạnh ô là số nguyên điểm ảnh thiết bị, dùng chung cho hai trục nên ô luôn vuông.
 export function resize(canvas: HTMLCanvasElement, stage: HTMLElement, v: View) {
@@ -109,6 +109,11 @@ function drawUnit(u: Unit) {
     ctx.fillStyle = '#fff';                                   // điểm tiếp đất
     ctx.beginPath(); ctx.arc(x, y, Math.max(1.5, k * 0.11), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     hpBar(x, top - k * 0.85, k * 1.1, u.hp, st.hp);
+    if (u.side === view.mySide && dashCd > 0) {                // đang hồi lướt: vạch xanh đầy dần dưới chân, đầy thì lướt được
+      const bw = k * 1.1, bh = Math.max(2, k * 0.12);
+      ctx.fillStyle = '#20252c'; ctx.fillRect(x - bw / 2, y + k * 0.3, bw, bh);
+      ctx.fillStyle = '#19b5d8'; ctx.fillRect(x - bw / 2, y + k * 0.3, bw * (1 - dashCd / CONFIG.dash.cooldown), bh);
+    }
     return;
   }
   const sx = fx || (u.side === 1 ? 1 : -1);
@@ -204,7 +209,7 @@ function drawFort(b: Barracks) {
 
 export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
   ctx = canvas.getContext('2d')!;
-  view = v;
+  view = v; dashCd = s.dash[v.mySide].cd;
   const k = v.cell, dpr = v.dpr, ws = workshopState(s), { vis, known } = s.fog[v.mySide], o0 = viewOrigin(v);
   const c0 = Math.max(0, Math.floor(o0.x / k)), c1 = Math.min(C, Math.ceil((o0.x + v.w) / k));   // chỉ vẽ các ô trong khung nhìn
   const r0 = Math.max(0, Math.floor(o0.y / k)), r1 = Math.min(R, Math.ceil((o0.y + v.h) / k));

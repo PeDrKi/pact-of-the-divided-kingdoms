@@ -13,6 +13,7 @@ export type Cmd = 'hold' | 'advance' | 'garrison';   // Giữ tuyến, Tiến, �
 export interface Order { c: Cmd; cell: number }
 export interface Point { x: number; y: number }
 export interface Move { dx: number; dy: number }
+export interface Dash extends Move { t: number; cd: number; want: boolean }   // lướt: giây còn đang lướt, giây chờ hồi, đã bấm và chờ tới lượt
 export interface Building extends Point { kind: 'house' | Works; side: Side; w: number; h: number; hp: number; max: number }
 export interface Barracks extends Building { kind: Works; door: number; t: number; queue: Job[];
   lv: number; up: number;                          // tháp: cấp 1–2, up > 0 là đang nâng; cổng: 1 là dọc, 0 là ngang
@@ -50,7 +51,9 @@ export interface State {
   units: Unit[]; heroes: PerSide<Unit>; buildings: Building[]; barracks: PerSide<Barracks | null>; huts: PerSide<Barracks[]>;
   forts: PerSide<Barracks[]>; mineGold: number[];                 // tường, cổng, tháp; vàng còn lại theo thứ tự MINES
   library: PerSide<Barracks | null>; scholars: PerSide<number>;   // học sĩ ở trong thư viện, không ra bản đồ
-  moves: PerSide<Move>; knowledge: PerSide<number>; gold: PerSide<number>; msg: PerSide<Msg | null>;
+  moves: PerSide<Move>; dash: PerSide<Dash>;
+  hits: PerSide<{ held: boolean; want: boolean }>;   // phím đánh của vua: đang giữ; đã bấm mà chưa vung
+  knowledge: PerSide<number>; gold: PerSide<number>; msg: PerSide<Msg | null>;
   orders: PerSide<Record<Group, Order>>;          // lệnh chung của nhóm, quân mới tuyển làm theo
   joins: number; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
   goldMult: PerSide<number>;   // độ khó khi đấu bot; PvP luôn là 1
@@ -63,6 +66,7 @@ export interface State {
 export const CONFIG = {
   captureSeconds: 0.75, // giảm cùng bản đồ 512 × 256 để vua vẫn mất khoảng 96 giây chiếm tới Xưởng Cổ (192 × 96 là 2)
   footHalf: 0.3,       // nửa cạnh hộp va chạm quanh điểm tiếp đất, tính bằng ô
+  dash: { dist: 3, time: 0.15, cooldown: 3 },   // vua lướt: số ô, giây lướt, giây hồi tính từ lúc bắt đầu lướt
   baseKnowledge: 1,    // Tri thức/giây
   workshopBonus: 0.5,  // Tri thức/giây thêm khi giữ Xưởng Cổ hợp lệ
   startGold: 0,        // người tạo game chốt 11/12/2026: mở trận vua tự đào vàng
@@ -218,6 +222,7 @@ function neighbors(i: number) {
 
 // ===== Trạng thái =====
 const newOrders = () => Object.fromEntries(GROUPS.map(g => [g, { c: 'hold', cell: -1 }])) as Record<Group, Order>;
+export const newDash = (): Dash => ({ dx: 0, dy: 0, t: 0, cd: 0, want: false });
 const newFog = (): Fog => ({
   vis: new Uint8Array(N), land: new Uint8Array(N), known: new Uint8Array(N).fill(3), changed: [], stale: true, mines: MINES.map(() => -1), sent: new Map(), works: new Map(), house: 0,
 });
@@ -230,7 +235,8 @@ export function createState(): State {
     units: [], heroes: {} as PerSide<Unit>, buildings: [], barracks: { 1: null, 2: null }, huts: { 1: [], 2: [] },
     forts: { 1: [], 2: [] }, mineGold: MINES.map(m => (m.side ? CONFIG.homeMine : CONFIG.fieldMine)),
     library: { 1: null, 2: null }, scholars: { 1: 0, 2: 0 },
-    moves: { 1: { dx: 0, dy: 0 }, 2: { dx: 0, dy: 0 } },
+    moves: { 1: { dx: 0, dy: 0 }, 2: { dx: 0, dy: 0 } }, dash: { 1: newDash(), 2: newDash() },
+    hits: { 1: { held: false, want: false }, 2: { held: false, want: false } },
     knowledge: { 1: 0, 2: 0 }, gold: { 1: CONFIG.startGold, 2: CONFIG.startGold }, msg: { 1: null, 2: null },
     houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false }, goldMult: { 1: 1, 2: 1 },
     level: { 1: 1, 2: 1 }, upT: { 1: 0, 2: 0 }, techs: { 1: 0, 2: 0 },
@@ -581,7 +587,7 @@ export const aim = (u: Point, tg: Unit | Building | Point): Point =>
 const reach = (u: Point, tg: Unit | Building) => dist(aim(u, tg), u);
 
 // Ưu tiên quân địch; không có quân nào trong tầm thì mới nhắm công trình.
-function nearestTarget(s: State, u: Unit, range: number): Unit | Building | null {
+export function nearestTarget(s: State, u: Unit, range: number): Unit | Building | null {
   let best: Unit | Building | null = null, bestD = range;
   if (!UNIT[u.kind].siege) for (const v of s.units)
     if (v.side !== u.side && v.hp > 0) { const d = dist(u, v); if (d <= bestD) { best = v; bestD = d; } }
@@ -626,26 +632,39 @@ function strike(s: State, u: Unit, st: UnitStats, dt: number) {
 const leaderBonus = (s: State, u: Unit) =>
   u.group && !u.lead && members(s, u.side, u.group).some(v => v.lead && dist(u, v) <= CONFIG.leader.range) ? CONFIG.leader.attack : 0;
 
-function startAttack(u: Unit, tg: Unit | Building, st: UnitStats) {
+function startAttack(u: Unit, tg: Unit | Building | Point, st: UnitStats) {
   const p = aim(u, tg);
   u.atk = { t: 0, target: tg }; u.cd = st.cooldown!; u.face = faceOf(p.x - u.x, p.y - u.y);
 }
 
 // Bước đi của quốc vương. Trình duyệt cũng dùng để vua đi ngay khi bấm phím, không chờ máy chủ.
-export function walkHero(s: State, h: Unit, mv: Move, dt: number) {
-  const len = Math.hypot(mv.dx, mv.dy);
-  if (!len) return;
-  const d = UNIT.hero.speed * dt / len;
-  tryMove(s, h, h.x + mv.dx * d, h.y);               // tách trục để trượt dọc tường
-  tryMove(s, h, h.x, h.y + mv.dy * d);
-  h.face = faceOf(mv.dx, mv.dy);
+export function walkHero(s: State, h: Unit, mv: Move, dash: Dash, dt: number) {
+  const go = (m: Move, far: number) => {
+    const len = Math.hypot(m.dx, m.dy);
+    if (!len || far <= 0) return;
+    tryMove(s, h, h.x + m.dx * far / len, h.y);      // tách trục để trượt dọc tường
+    tryMove(s, h, h.x, h.y + m.dy * far / len);
+    h.face = faceOf(m.dx, m.dy);
+  };
+  dash.cd = Math.max(0, dash.cd - dt);
+  if (dash.want && dash.cd < 1e-6) { dash.want = false; dash.t = CONFIG.dash.time; dash.cd = CONFIG.dash.cooldown; }
+  const fast = Math.min(dt, dash.t), far = CONFIG.dash.dist * fast / CONFIG.dash.time, parts = Math.ceil(far / 0.25);
+  for (let n = 0; n < parts; n++) go(dash, far / parts);       // chia nhỏ để không lướt xuyên tường dày một ô
+  dash.t -= fast;
+  if (dash.t < 1e-6) dash.t = 0;
+  go(mv, UNIT.hero.speed * (dt - fast));
+}
+// Bấm hơi sớm (còn dưới 0,3 giây hồi) thì lướt ngay khi hồi xong, để mạng trễ không làm mất lần bấm.
+export function askDash(d: Dash, dx: number, dy: number) {
+  if ((dx || dy) && d.cd < 0.3 && !d.t) Object.assign(d, { dx, dy, want: true });
 }
 
-// Quốc vương: đi theo WASD, tự đánh địch sát bên; gục thì chờ hồi sinh ở nhà.
+// Quốc vương: đi theo WASD, lướt khi bấm đúp phím đi, đánh khi bấm hoặc giữ J; gục thì chờ hồi sinh ở nhà.
 function moveHero(s: State, h: Unit, mv: Move, dt: number) {
-  const st = UNIT.hero;
+  const st = UNIT.hero, dash = s.dash[h.side], key = s.hits[h.side];
   if (h.hp <= 0) {
     h.moving = false; h.atk = null; h.mining = false;
+    Object.assign(dash, { t: 0, cd: Math.max(0, dash.cd - dt), want: false }); key.want = false;
     if ((h.respawn -= dt) <= 0) {
       const sp = MAP.spawn[h.side];
       Object.assign(h, { x: sp.x, y: sp.y, hp: st.hp, cd: 0, respawn: 0, face: h.side === 1 ? 0 : 2 });
@@ -653,12 +672,13 @@ function moveHero(s: State, h: Unit, mv: Move, dt: number) {
     return;
   }
   const x0 = h.x, y0 = h.y;
-  walkHero(s, h, mv, dt);
+  walkHero(s, h, mv, dash, dt);
   h.moving = h.x !== x0 || h.y !== y0;
   h.cd = Math.max(0, h.cd - dt);
-  if (!strike(s, h, st, dt)) {
-    const tg = nearestTarget(s, h, st.range!);
-    if (tg && !h.cd) startAttack(h, tg, st);
+  if (!strike(s, h, st, dt) && !h.cd && (key.held || key.want)) {   // J: đánh mục tiêu gần nhất trong tầm, kể cả tường; không có ai thì vung vào không khí
+    const [fx, fy] = FACE[h.face];
+    key.want = false;
+    startAttack(h, nearestTarget(s, h, st.range!) ?? s.forts[other(h.side)].find(b => reach(h, b) <= st.range!) ?? { x: h.x + fx * st.range!, y: h.y + fy * st.range! }, st);
   }
   h.mine = h.moving || h.atk ? -1 : MINES.findIndex((m, k) => dist(aim(h, m), h) <= 0.9 && mineOpen(s, h.side, k));
   h.mining = h.mine >= 0;                                        // đứng yên sát mỏ đào được thì đào
@@ -1158,6 +1178,8 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
   const m = input as Record<string, unknown>;
   const cellOk = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < N;
   if (m.t === 'move') s.moves[side] = { dx: Math.sign(Number(m.dx) || 0), dy: Math.sign(Number(m.dy) || 0) };
+  else if (m.t === 'dash') askDash(s.dash[side], Math.sign(Number(m.dx) || 0), Math.sign(Number(m.dy) || 0));
+  else if (m.t === 'hit') { s.hits[side].held = m.on === true; if (m.on === true) s.hits[side].want = true; }
   else if (m.t === 'build' && (m.b === 'gate' || m.b === 'tower') && typeof m.c === 'number' && typeof m.r === 'number')
     placeFort(s, side, m.c, m.r, m.b, m.b === 'tower' || m.v === 1 ? 1 : 0);
   else if (m.t === 'wall' && cellOk(m.a) && cellOk(m.z)) placeWall(s, side, m.a, m.z);
@@ -1220,6 +1242,7 @@ export interface Snapshot {
   fort?: WorksTuple[]; gone?: number[];            // tường, cổng, tháp: chỉ gửi cái mới hoặc vừa đổi, và ô gốc của cái đã mất
   prog: [number, Side, number][];
   house: [HouseTuple | 0, HouseTuple | 0];         // 0: nhà chính địch chưa từng nhìn thấy
+  dash: number;                                    // giây chờ hồi của lần lướt kế tiếp
   ord: Cmd[]; gold: number; know: number; sch: number;
   kd: [number, number, number];                    // cấp, giây đang nâng, nâng cấp đã có
   msg: [string, Msg['vars']] | null;
@@ -1249,6 +1272,7 @@ export function snapshot(s: State, me: Side, full: boolean): Snapshot {
     prog: [...s.progress].filter(([i]) => f.vis[i]).map(([i, p]) => [i, p.side, r2(p.t)]),
     house: [0, 0],
     ord: GROUPS.map(g => s.orders[me][g].c),
+    dash: r2(s.dash[me].cd),
     gold: r2(s.gold[me]), know: r2(s.knowledge[me]), sch: s.scholars[me],
     kd: [s.level[me], r2(s.upT[me]), s.techs[me]],
     msg: m && [m.key, m.vars],
@@ -1318,6 +1342,7 @@ export function applySnapshot(v: State, snap: Snapshot) {
   SIDES.forEach((sd, k) => { const h = snap.house[k]; Object.assign(houseOf(v, sd), h ? { hp: h[0], max: h[1] } : { hp: -1 }); });
   [v.level[me], v.upT[me], v.techs[me]] = snap.kd;
   GROUPS.forEach((g, k) => { v.orders[me][g].c = snap.ord[k]; });
+  v.dash[me].cd = snap.dash;
   v.gold[me] = snap.gold; v.knowledge[me] = snap.know;
   v.msg[me] = snap.msg && { key: snap.msg[0], vars: snap.msg[1] || {}, t: 1 };
   v.time = snap.time; v.winner = snap.win; v.forfeit = !!snap.ff; v.ws = snap.ws;
@@ -1432,6 +1457,7 @@ export function selfTest() {
 
   // Quốc vương đánh, gục, hồi sinh; quân phá công trình; phá nhà là thắng
   const f = createState(), gar = f.heroes[2];
+  applyInput(f, 2, { t: 'hit', on: true });
   const w1 = addUnit(f, 'soldier', 1, gar.x - 0.8, gar.y);
   w1.hold = cellOf(w1.x, w1.y);
   run(f, 3.5);
@@ -1443,6 +1469,27 @@ export function selfTest() {
   ok(gar.hp === 0 && gar.respawn > 19 && !f.occ.has(cellOf(gar.x, gar.y)), 'hero falls');
   run(f, 20);
   ok(gar.hp > 20 && Math.abs(gar.x - MAP.spawn[2].x) < 1.5, 'hero respawns');
+
+  // Vua chỉ đánh khi bấm J; bấm đúp phím đi thì lướt, có hồi chiêu và không xuyên tường
+  const jk = createState(), jh = jk.heroes[1], jt = addUnit(jk, 'miner', 2, 66.5, jh.y); jh.x = 65.7;
+  jt.hold = cellOf(jt.x, jt.y); jt.hp = 50; run(jk, 2);
+  ok(jt.hp === 50 && !jh.atk, 'hero waits for the key');
+  applyInput(jk, 1, { t: 'hit', on: true }); applyInput(jk, 1, { t: 'hit', on: false }); run(jk, 3);
+  ok(jt.hp === 47, 'one tap is one strike');
+  applyInput(jk, 1, { t: 'hit', on: true }); run(jk, 2.5); applyInput(jk, 1, { t: 'hit', on: false }); run(jk, 1);
+  ok(jt.hp === 38, 'holding the key keeps striking');
+  jt.hp = 0; applyInput(jk, 1, { t: 'hit', on: true }); run(jk, 0.1);
+  ok(jh.atk, 'swing at nothing'); applyInput(jk, 1, { t: 'hit', on: false });
+  const dx0 = jh.x;
+  applyInput(jk, 1, { t: 'dash', dx: 1, dy: 0 }); run(jk, 0.3);
+  ok(Math.abs(jh.x - dx0 - CONFIG.dash.dist) < 1e-6, 'dash distance');
+  applyInput(jk, 1, { t: 'dash', dx: 1, dy: 0 }); run(jk, 1);
+  ok(Math.abs(jh.x - dx0 - CONFIG.dash.dist) < 1e-6, 'dash cooldown');
+  buildBarracks(jk, 2, Math.floor(jh.x) + 2, Math.floor(jh.y), 'wall'); run(jk, 2);
+  applyInput(jk, 1, { t: 'dash', dx: 1, dy: 0 }); for (let n = 0; n < 10; n++) step(jk, 0.05);
+  ok(jh.x > dx0 + CONFIG.dash.dist + 0.5 && jh.x < Math.floor(dx0 + CONFIG.dash.dist) + 2, 'dash stops at a wall');
+  applyInput(jk, 1, { t: 'hit', on: true }); run(jk, 0.5);
+  ok(jk.forts[2][0].hp < 60, 'hero strikes a wall');
 
   const k = createState();
   k.gold[2] = 100;
