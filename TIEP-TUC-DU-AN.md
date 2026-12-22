@@ -315,3 +315,7 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Tường:** giới hạn 600 đoạn để chắn hết 512 hàng.
 - **Bot:** vùng dừng của vua rộng theo tốc độ (`UNIT.hero.speed * 0.03`) để vua không lắc quanh mỏ. Bot Vừa có thể phá nhà ở đợt đầu trước khi chiếm xong hàng cổng.
 - **Đo trên máy người tạo game:** nhịp trung bình khoảng 2 ms, nhịp nặng nhất 20–30 ms (bản 512 × 256 khoảng 8 ms); mỗi lần chiếm ô tính lại đất nối khoảng 11 ms. Ảnh chụp đầy đủ lúc vào phòng khoảng 525 KB. Trình duyệt vẫn 60 khung hình/giây.
+
+### Vua hồi máu khi về thành · 22/12/2026
+
+**Người tạo game yêu cầu 22/12/2026:** vua về thành hồi 5% máu mỗi giây, tăng theo cấp. Tầm 3 ô quanh nhà chính và mức +1% mỗi cấp vương quốc được người tạo game duyệt cùng ngày (`CONFIG.heal`). PROTOCOL lên 16. "Chế độ tập luyện" khi về thành chưa làm, chờ người tạo game nói rõ.

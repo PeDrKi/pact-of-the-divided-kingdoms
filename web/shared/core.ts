@@ -67,6 +67,7 @@ export interface State {
 export const CONFIG = {
   captureSeconds: 0.75, // giảm cùng bản đồ 512 × 256 để vua vẫn mất khoảng 96 giây chiếm tới Xưởng Cổ (192 × 96 là 2)
   footHalf: 0.3,       // nửa cạnh hộp va chạm quanh điểm tiếp đất, tính bằng ô
+  heal: { range: 3, base: 0.05, perLevel: 0.01 },   // vua trong 3 ô quanh nhà chính hồi 5% máu tối đa mỗi giây, +1% mỗi cấp vương quốc trên 1
   dash: { dist: 3, time: 0.15, cooldown: 3 },   // vua lướt: số ô, giây lướt, giây hồi tính từ lúc bắt đầu lướt
   baseKnowledge: 1,    // Tri thức/giây
   workshopBonus: 0.5,  // Tri thức/giây thêm khi giữ Xưởng Cổ hợp lệ
@@ -676,6 +677,8 @@ function moveHero(s: State, h: Unit, mv: Move, dt: number) {
     }
     return;
   }
+  if (reach(h, houseOf(s, h.side)) <= CONFIG.heal.range)
+    h.hp = Math.min(st.hp, h.hp + st.hp * (CONFIG.heal.base + CONFIG.heal.perLevel * (s.level[h.side] - 1)) * dt);
   const x0 = h.x, y0 = h.y;
   walkHero(s, h, mv, dash, dt);
   h.moving = h.x !== x0 || h.y !== y0;
@@ -1496,13 +1499,20 @@ export function selfTest() {
   w1.hold = cellOf(w1.x, w1.y);
   run(f, 3.5);
   ok(!f.units.includes(w1) && gar.hp >= 26, 'hero fights');
-  gar.hp = 1;
+  gar.hp = 0.3;                                               // đứng cạnh nhà nên vẫn hồi máu tới lúc trúng đòn
   const w2 = addUnit(f, 'soldier', 1, gar.x - 0.8, gar.y);
   w2.hold = cellOf(w2.x, w2.y);
   run(f, 0.4);
   ok(gar.hp === 0 && gar.respawn > 19 && !f.occ.has(cellOf(gar.x, gar.y)), 'hero falls');
   run(f, 20);
   ok(gar.hp > 20 && Math.abs(gar.x - MAP.spawn[2].x) < 1.5, 'hero respawns');
+  const hl = createState(), hk = hl.heroes[1];
+  hk.hp = 10; run(hl, 2);
+  ok(Math.abs(hk.hp - 13) < 0.01, 'king heals at home');
+  hl.level[1] = 3; run(hl, 1);
+  ok(Math.abs(hk.hp - 15.1) < 0.01, 'healing grows with level');
+  hk.x += 10; run(hl, 2);
+  ok(Math.abs(hk.hp - 15.1) < 0.01, 'no healing away from home');
 
   // Vua chỉ đánh khi bấm J; bấm đúp phím đi thì lướt, có hồi chiêu và không xuyên tường
   const jk = createState(), jh = jk.heroes[1], jt = addUnit(jk, 'miner', 2, 66.5, jh.y); jh.x = 65.7;
