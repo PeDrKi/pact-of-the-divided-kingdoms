@@ -547,8 +547,8 @@ function applyLang() {
 // ===== Bàn phím và chuột =====
 function pushMove() {
   const mv = {
-    dx: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),
-    dy: (keys.has('KeyS') ? 1 : 0) - (keys.has('KeyW') ? 1 : 0),
+    dx: (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0),
+    dy: (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0),
   };
   if (mv.dx === sentMove.dx && mv.dy === sentMove.dy) return;
   sentMove = mv;
@@ -557,7 +557,8 @@ function pushMove() {
 }
 
 // Bấm hai lần liền cùng một phím đi: vua lướt về hướng đó.
-const DASH: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0] };
+const DASH: Record<string, [number, number]> = { KeyW: [0, -1], KeyA: [-1, 0], KeyS: [0, 1], KeyD: [1, 0],
+  ArrowUp: [0, -1], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowRight: [1, 0] };
 let tap = { code: '', at: 0 };
 function tapDash(code: string) {
   const now = performance.now(), dir = DASH[code];
@@ -575,6 +576,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
   if (play === 'lobby' || ended) return;
   keys.add(e.code);
+  if (e.code.startsWith('Arrow')) e.preventDefault();   // mũi tên không cuộn trang hay bảng
   pushMove();
   if (e.code === 'Space') {                            // quay về vua; bỏ chọn nút để phím cách không bấm nút đó
     e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); follow = true;
