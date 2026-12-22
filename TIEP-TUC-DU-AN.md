@@ -302,3 +302,7 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 - **Bảng thông tin:** chuột phải vào quân, công trình, mỏ, Xưởng Cổ khi không có quân nào chọn bằng chuột. Có tên, phe, máu, nhóm hoặc việc đang làm, hàng đợi, số vàng còn trong mỏ. Đang chọn quân thì chuột phải vẫn ra lệnh. Esc hoặc chuột trái đóng.
 - **Bot:** có dân rảnh thì phân việc, không thì tuyển thêm một dân.
 - **Giả lập:** 11/12 trận cùng bên thắng như trước; "20 quân, Khó" đổi sang bot thắng (816 giây) vì dân rẻ hơn thợ cũ và người chơi giả lập không bấm J.
+
+### Quân cao tối đa 2 ô · 22/12/2026
+
+**Người tạo game yêu cầu 22/12/2026.** Trừ hai vua, mọi quân và dân vẽ trong 2 ô tính từ điểm tiếp đất, kể cả cờ chỉ huy và thanh máu. Cờ chỉ huy chuyển sang cắm bên trái thân, đỉnh cờ đúng 2 ô; cờ của lính mở đất và thanh máu của nó hạ thấp xuống. Chỉ đổi cách vẽ, không đổi luật hay PROTOCOL.
