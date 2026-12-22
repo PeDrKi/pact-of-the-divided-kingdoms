@@ -22,9 +22,9 @@ const SIDE: Side = 2, FOE: Side = 1;
 const THINK = 0.5;                       // giây giữa hai lần bot nghĩ
 const MINERS = 3;                        // tuyển thêm thợ cho đủ số này trước khi xây nhà lính; có nhà lính rồi thì tăng theo LEVELS
 const PIONEERS = 2;                      // lính mở đất giữ ở nhóm 2, chiếm ô cùng quốc vương
-const TOWERS = [[444, 114], [444, 107], [452, 115]];   // quanh nhà chính, phía địch tới trước
+const TOWERS = [[828, 242], [828, 235], [836, 243]];   // quanh nhà chính, phía địch tới trước
 const FIELD = [5, 3];                    // mỏ ở vùng giao chiến gần Stoneford (số thứ tự trong MINES), giành theo thứ tự này
-const MINE_SPOT = idx(451, 155);           // ô sát mỏ Stoneford, vua đứng đây để đào
+const MINE_SPOT = idx(835, 283);           // ô sát mỏ Stoneford, vua đứng đây để đào
 
 export interface Bot { level: Level; think: number; nextWave: number; wave: number; attacking: boolean; mix: number; claim: number; eyes: State; first: boolean; safe: boolean }
 
@@ -61,7 +61,7 @@ function steerHero(s: State, b: Bot) {
   const foe = h.hp > UNIT.hero.hp / 3 && dist(h, center(MINE_SPOT)) < 60 && raiders(b)[0];   // nhà bị đánh: vua về đánh cùng
   const goal = h.hp <= 0 ? -1 : foe ? idx(Math.floor(foe.x), Math.floor(foe.y)) : b.safe ? captureTarget(b.eyes) : MINE_SPOT;
   if (goal < 0) { send(s, { t: 'move', dx: 0, dy: 0 }); return; }
-  const p = center(goal), dx = p.x - h.x, dy = p.y - h.y, dead = 0.15;
+  const p = center(goal), dx = p.x - h.x, dy = p.y - h.y, dead = UNIT.hero.speed * 0.03;   // rộng hơn nửa bước đi của một nhịp 0,05 giây, để vua không lắc qua lại quanh đích
   send(s, { t: 'move', dx: Math.abs(dx) > dead ? dx : 0, dy: Math.abs(dy) > dead ? dy : 0 });
 }
 
@@ -116,17 +116,17 @@ function economy(s: State, b: Bot) {
     const spot = gold >= CONFIG[kind].cost && worksSpot(s, kind, near);
     if (spot) send(s, { t: 'build', c: spot[0], r: spot[1], b: kind });
   };
-  if (!huts.length) return build('hut', idx(449, 153));
+  if (!huts.length) return build('hut', idx(833, 281));
   const building = huts.some(h => h.t < CONFIG.hut.build);
-  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(447, 157)); return; }
+  if (popCap(s, SIDE) - popUsed(s, SIDE) <= 1 && huts.length < CONFIG.hut.max) { if (!building) build('hut', idx(831, 285)); return; }
   if (count('miner') < MINERS) return hire(s, gold, count, 'miner');
-  if (!bk) return build('barracks', idx(432, 131));
+  if (!bk) return build('barracks', idx(816, 259));
   if (barracksReady(bk) && defend(s, b, gold, count)) return;
   if (bk.queue.length >= 2) return;
   if (count('miner') < LEVELS[b.level].miners && s.mineGold[SIDE - 1] > 0) return hire(s, gold, count, 'miner');
   if (count('pioneer') < PIONEERS) { if (gold >= UNIT.pioneer.cost!) send(s, { t: 'recruit', kind: 'pioneer', g: 2 }); return; }
   if (LEVELS[b.level].techs) {                                             // Vừa, Khó: thư viện và học sĩ theo cấp vương quốc
-    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(448, 144)); }
+    if (!lib) { if (s.units.filter(u => u.side === SIDE && u.group === 1).length >= 2) return build('library', idx(832, 272)); }
     else if (barracksReady(lib) && s.scholars[SIDE] < s.level[SIDE]) hire(s, gold, count, 'scholar');
   }
   // Vương quốc: đủ Tri thức thì để dành vàng nâng cấp nhà; Tri thức dư thì mua nâng cấp quân.
@@ -213,7 +213,7 @@ export function botTest() {
   ok(s.units.some(u => u.side === 2 && u.kind === 'pioneer') && (b.wave >= 1 || s.units.some(u => u.side === 2 && u.group === 1)), 'bot army');
   ok(s.owner[idx(Z1 - 1, MINES[FIELD[0]].y + 2)] === 2, 'bot captures');
   play(190);
-  ok(GATES.every(g => s.owner[g] === 2), 'bot takes gate');
+  ok(GATES.every(g => s.owner[g] === 2) || s.winner === 2, 'bot takes gate');   // bản đồ 1024 × 512: đợt đầu có thể phá nhà trước khi vua chiếm xong hàng cổng
   play(150);
   ok(s.forts[2].some(f => f.kind === 'tower' && f.crew), 'bot mans a tower');
   ok(s.owner[idx(MINES[5].x + MINES[5].w, MINES[5].y + 2)] === 2, 'bot takes a field mine');

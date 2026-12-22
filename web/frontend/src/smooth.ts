@@ -7,7 +7,7 @@ import { askDash, newDash, walkHero, type Move, type Side, type State } from '..
 interface Sample { t: number; x: number; y: number }
 const MIN_DELAY = 60, MAX_DELAY = 250, AHEAD = 120;   // ms: trễ khi vẽ, và phần đoán thêm khi gói kế tiếp chưa tới
 const JUMP = 2;                                       // ô: xa hơn mức này là dịch chuyển (hồi sinh), không trượt
-const CATCH_UP = 12;                                  // ô/giây: tốc độ vẽ tối đa khi đuổi theo gói tới trễ (quân nhanh nhất đi 6)
+const CATCH_UP = 24;                                  // ô/giây: tốc độ vẽ tối đa khi đuổi theo gói tới trễ (quân nhanh nhất đi 14)
 const TRAIL_MS = 1000, STALL_MS = 600, REST_MS = 400;
 
 export function createSmooth() {
