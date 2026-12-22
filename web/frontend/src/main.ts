@@ -80,7 +80,7 @@ function updateHud(s: State) {
   const wsLine = s.ws && !mineWs ? `<span class="bad">${t('wsHeld', { side: t('side' + s.ws) })}</span>` : `<span class="${ws.active ? 'ok' : ws.owner ? 'bad' : ''}">${t(ws.reason, { b: num(CONFIG.workshopBonus) })}</span>`;
   const heroLines = me.hp > 0
     ? [t('cellLine', { c: colOf(i), r: rowOf(i), zone: t('zone' + homeSide(colOf(i))) }), cellStatus(s, i),
-       t('foot', { hp: me.hp, max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
+       t('foot', { hp: Math.floor(me.hp), max: UNIT.hero.hp, x: num(me.x, 2), y: num(me.y, 2) })]
     : [`<span class="bad">${t('respawn', { s: Math.ceil(me.respawn) })}</span>`, '', ''];
   const who = (sd: Side) => esc(names[sd - 1] ?? t('player', { n: sd }));   // chưa đặt tên: Player + thứ tự vào phòng
   const size = (g: Group) => s.units.filter(u => u.side === side && u.group === g).length;
@@ -731,7 +731,7 @@ function thingAt(px: number, py: number): Thing | null {
 function drawInfo() {
   const s = state, side = view.mySide, lines: string[] = [];
   let title = '';
-  const hp = (v: number, max: number) => lines.push(t('iHp', { hp: Math.max(0, v), max }));
+  const hp = (v: number, max: number) => lines.push(t('iHp', { hp: Math.max(0, Math.floor(v)), max }));
   if (info && 'u' in info) {
     const id = info.u, u = s.units.find(v => v.id === id);
     if (!u) { info = null; } else {
