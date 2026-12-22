@@ -318,4 +318,4 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 
 ### Vua hồi máu khi về thành · 22/12/2026
 
-**Người tạo game yêu cầu 22/12/2026:** vua về thành hồi 5% máu mỗi giây, tăng theo cấp. Tầm 3 ô quanh nhà chính và mức +1% mỗi cấp vương quốc là số tạm, chờ duyệt (\`CONFIG.heal\`). PROTOCOL lên 16. "Chế độ tập luyện" khi về thành chưa làm, chờ người tạo game nói rõ.
+**Người tạo game yêu cầu 22/12/2026:** vua về thành hồi 5% máu mỗi giây, tăng theo cấp. Tầm 3 ô quanh nhà chính và mức +1% mỗi cấp vương quốc được người tạo game duyệt cùng ngày (`CONFIG.heal`). PROTOCOL lên 16. "Chế độ tập luyện" khi về thành chưa làm, chờ người tạo game nói rõ.
