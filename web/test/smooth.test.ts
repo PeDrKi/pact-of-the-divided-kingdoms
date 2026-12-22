@@ -1,7 +1,7 @@
 // Giả lập mạng chập chờn: gói tới trễ 40 ms, thỉnh thoảng thêm 300 ms, luôn đúng thứ tự như WebSocket.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyInput, applySnapshot, createState, snapshot, step, type Move, type Snapshot } from '../shared/core.ts';
+import { UNIT, applyInput, applySnapshot, createState, snapshot, step, type Move, type Snapshot } from '../shared/core.ts';
 import { createSmooth } from '../frontend/src/smooth.ts';
 
 test('Làm mượt PvP: vua đi ngay khi bấm phím, không giật, dừng lại thì đúng chỗ máy chủ báo', () => {
@@ -49,5 +49,5 @@ test('Làm mượt PvP: vua đi ngay khi bấm phím, không giật, dừng lạ
   assert.ok(dashFar > 3, `vua lướt ngay khi bấm (${dashFar.toFixed(2)} ô sau 0,2 giây)`);
   assert.ok(kingMax < 20 * dt * 1.2, `vua không nhảy cóc (${kingMax.toFixed(3)} ô mỗi khung hình)`);
   assert.ok(Math.hypot(px - sim.heroes[1].x, py - sim.heroes[1].y) < 0.1, 'dừng lại thì đúng chỗ');
-  assert.ok(foeMax < 3.5 * dt * 4, `lính địch trượt đều (${foeMax.toFixed(3)} ô mỗi khung hình)`);
+  assert.ok(foeMax < UNIT.soldier.speed * dt * 4, `lính địch trượt đều (${foeMax.toFixed(3)} ô mỗi khung hình)`);
 });

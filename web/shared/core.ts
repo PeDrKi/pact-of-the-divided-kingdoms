@@ -80,7 +80,7 @@ export const CONFIG = {
   // Thư viện: mỗi phe 1 cái, đào tạo học sĩ (+0,25 Tri thức/giây mỗi người, tối đa bằng cấp vương quốc).
   library: { cost: 80, build: 8, w: 3, h: 3, hp: 60, know: 0.25 },
   // Người tạo game chốt 12/12/2026: phòng thủ, mỏ có hạn, lính thường và vua đánh công trình chỉ nửa sát thương.
-  wall: { cost: 5, build: 2, w: 1, h: 1, hp: 60, max: 300 },     // max: giới hạn kỹ thuật, tính cả cổng; đủ chắn hết 256 hàng
+  wall: { cost: 5, build: 2, w: 1, h: 1, hp: 60, max: 600 },     // max: giới hạn kỹ thuật, tính cả cổng; đủ chắn hết 512 hàng
   gate: { cost: 20, build: 4, w: 2, h: 1, hp: 100 },
   tower: { cost: 60, build: 8, w: 2, h: 2, hp: 100, max: 4, range: 7, up: { gold: 80, know: 40, time: 10, hp: 50, level: 2 } },
   homeMine: 2500, fieldMine: 1500,
@@ -108,7 +108,7 @@ export const TECH: Record<Tech, { cost: number; level: number; need?: Tech; kind
   longbow:   { cost: 50,  level: 1, kinds: ['archer'], bonus: { range: 1 } },
   ironArrow: { cost: 90,  level: 2, need: 'longbow', kinds: ['archer'], bonus: { attack: 1 } },
   warhorse:  { cost: 60,  level: 2, kinds: ['cavalry'], bonus: { hp: 2 } },
-  gallop:    { cost: 90,  level: 2, need: 'warhorse', kinds: ['cavalry'], bonus: { speed: 1 } },
+  gallop:    { cost: 90,  level: 2, need: 'warhorse', kinds: ['cavalry'], bonus: { speed: 2 } },
   pickaxe:   { cost: 50,  level: 1, kinds: ['miner'], bonus: { gold: 0.25 } },      // thợ mỏ đào thêm 25%
   banner:    { cost: 50,  level: 1, kinds: ['pioneer'], bonus: { capture: 0.25 } }, // chiếm ô nhanh hơn 25%
   heavyShot: { cost: 120, level: 3, kinds: ['ram'], bonus: { attack: 4 } },
@@ -123,23 +123,23 @@ interface UnitStats {
 // Quốc vương tự đánh địch sát bên, người chơi lo di chuyển. Lính khiên là quân cận chiến, Tấn công 1 theo GDD.
 // Chỉ quốc vương và lính mở đất chiếm được ô (người tạo game chốt 11/12/2026).
 export const UNIT: Record<Kind, UnitStats> = {
-  hero:    { hp: 30, speed: 5, sight: 9, captures: true, attack: 3, windup: 0.35, cooldown: 1, range: 0.9, respawn: 20 },
-  miner:   { cost: 25, train: 3, hp: 5, speed: 3, sight: 5 },
-  soldier: { cost: 60, train: 5, hp: 10, speed: 3.5, sight: 7,
+  hero:    { hp: 30, speed: 10, sight: 9, captures: true, attack: 3, windup: 0.35, cooldown: 1, range: 0.9, respawn: 20 },
+  miner:   { cost: 25, train: 3, hp: 5, speed: 6, sight: 5 },
+  soldier: { cost: 60, train: 5, hp: 10, speed: 7, sight: 7,
              attack: 1, windup: 0.35, cooldown: 1, range: 0.9, aggro: 4, leash: 6 },
-  archer:  { cost: 75, train: 6, hp: 6, speed: 3.5, sight: 8, ranged: true,
+  archer:  { cost: 75, train: 6, hp: 6, speed: 7, sight: 8, ranged: true,
              attack: 2, windup: 0.5, cooldown: 1.5, range: 5, aggro: 6, leash: 6 },
-  pioneer: { cost: 50, train: 4, hp: 6, speed: 4, sight: 7, captures: true },   // lính mở đất: không đánh, chỉ chiếm ô
+  pioneer: { cost: 50, train: 4, hp: 6, speed: 8, sight: 7, captures: true },   // lính mở đất: không đánh, chỉ chiếm ô
   // Mở khi vương quốc cấp 2 (lính giáo, kỵ binh) và cấp 3 (máy phá thành), người tạo game chốt 11/12/2026.
-  spearman: { cost: 45, train: 4, hp: 7, speed: 3, sight: 7, level: 2,
+  spearman: { cost: 45, train: 4, hp: 7, speed: 6, sight: 7, level: 2,
               attack: 2, windup: 0.35, cooldown: 1.5, range: 1.5, aggro: 4, leash: 6 },
-  cavalry:  { cost: 90, train: 6, hp: 8, speed: 6, sight: 9, level: 2,
+  cavalry:  { cost: 90, train: 6, hp: 8, speed: 12, sight: 9, level: 2,
               attack: 2, windup: 0.35, cooldown: 1, range: 0.9, aggro: 5, leash: 8 },
-  ram:      { cost: 150, train: 10, hp: 20, speed: 1.5, sight: 7, level: 3, siege: true,
+  ram:      { cost: 150, train: 10, hp: 20, speed: 3, sight: 7, level: 3, siege: true,
               attack: 8, windup: 1, cooldown: 2, range: 0.9, aggro: 6, leash: 8 },
   scholar:  { cost: 30, train: 4, hp: 1, speed: 0, sight: 0 },   // học sĩ: không ra bản đồ, chỉ là số trong thư viện
-  citizen:  { cost: 20, train: 3, hp: 5, speed: 3, sight: 5 },   // dân: tuyển ở nhà dân rồi phân việc, đổi việc không mất vàng
-  builder:  { cost: 30, train: 4, hp: 5, speed: 3, sight: 5 },   // thợ xây: tự tìm công trình phòng thủ chưa xong
+  citizen:  { cost: 20, train: 3, hp: 5, speed: 6, sight: 5 },   // dân: tuyển ở nhà dân rồi phân việc, đổi việc không mất vàng
+  builder:  { cost: 30, train: 4, hp: 5, speed: 6, sight: 5 },   // thợ xây: tự tìm công trình phòng thủ chưa xong
 };
 export const KINDS: Kind[] = ['hero', 'miner', 'soldier', 'archer', 'pioneer', 'spearman', 'cavalry', 'ram', 'scholar', 'builder', 'citizen'];   // thứ tự dùng trong ảnh chụp, chỉ thêm vào cuối
 export const ROLES: Role[] = ['citizen', 'miner', 'scholar', 'builder'];
@@ -169,24 +169,25 @@ export const houseMax = (level: number) => CONFIG.houseHp + CONFIG.kingdom.slice
 export const FACE = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 export const faceOf = (dx: number, dy: number) => (Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 0 : 2) : (dy >= 0 ? 1 : 3));
 
-// Bản đồ 512 × 256 (người tạo game chốt 14/12/2026). Nhà và mỏ nhà giữ khoảng cách với nhau như bản 192 × 96, để mở trận không chậm đi.
+// Bản đồ 1024 × 512 (người tạo game chọn 22/12/2026), giãn từ bản 512 × 256: nhà, mỏ nhà, Xưởng Cổ giữ khoảng cách với biên như cũ,
+// mỏ ở vùng giao chiến cách biên 53 cột như cũ nên xa Xưởng Cổ hơn. Tốc độ quân gấp đôi để trận không dài ra.
 // Hai bên đối xứng qua cột giữa. Tọa độ là ô, gốc ở góc trên trái.
 export const MAP = {
-  cols: 512, rows: 256,
-  zones: [128, 256, 128],              // nhà Valewatch | giao tranh | nhà Stoneford
+  cols: 1024, rows: 512,
+  zones: [256, 512, 256],              // nhà Valewatch | giao tranh | nhà Stoneford
   structures: [
-    { id: 'house1',   kind: 'house',    side: 1, x: 57,  y: 109, w: 7, h: 7 },
-    { id: 'house2',   kind: 'house',    side: 2, x: 448, y: 109, w: 7, h: 7 },
-    { id: 'mine1',    kind: 'mine',     side: 1, x: 56,  y: 154, w: 4, h: 4 },
-    { id: 'mine2',    kind: 'mine',     side: 2, x: 452, y: 154, w: 4, h: 4 },
-    { id: 'mine3',    kind: 'mine',     side: 0, x: 181, y: 53,  w: 4, h: 4 },   // mỏ ở vùng giao chiến
-    { id: 'mine4',    kind: 'mine',     side: 0, x: 327, y: 53,  w: 4, h: 4 },
-    { id: 'mine5',    kind: 'mine',     side: 0, x: 181, y: 213, w: 4, h: 4 },
-    { id: 'mine6',    kind: 'mine',     side: 0, x: 327, y: 213, w: 4, h: 4 },
-    { id: 'workshop', kind: 'workshop', side: 0, x: 254, y: 130, w: 4, h: 4 },
+    { id: 'house1',   kind: 'house',    side: 1, x: 185, y: 237, w: 7, h: 7 },
+    { id: 'house2',   kind: 'house',    side: 2, x: 832, y: 237, w: 7, h: 7 },
+    { id: 'mine1',    kind: 'mine',     side: 1, x: 184, y: 282, w: 4, h: 4 },
+    { id: 'mine2',    kind: 'mine',     side: 2, x: 836, y: 282, w: 4, h: 4 },
+    { id: 'mine3',    kind: 'mine',     side: 0, x: 309, y: 181, w: 4, h: 4 },   // mỏ ở vùng giao chiến
+    { id: 'mine4',    kind: 'mine',     side: 0, x: 711, y: 181, w: 4, h: 4 },
+    { id: 'mine5',    kind: 'mine',     side: 0, x: 309, y: 341, w: 4, h: 4 },
+    { id: 'mine6',    kind: 'mine',     side: 0, x: 711, y: 341, w: 4, h: 4 },
+    { id: 'workshop', kind: 'workshop', side: 0, x: 510, y: 258, w: 4, h: 4 },
   ] as const,
-  gate: { x: 255, y: 134, w: 2 },      // cổng 2 ô cho công bằng: số cột chẵn nên không có ô chính giữa
-  spawn: { 1: { x: 65.5, y: 112.5 }, 2: { x: 446.5, y: 112.5 } } as PerSide<Point>,
+  gate: { x: 511, y: 262, w: 2 },      // cổng 2 ô cho công bằng: số cột chẵn nên không có ô chính giữa
+  spawn: { 1: { x: 193.5, y: 240.5 }, 2: { x: 830.5, y: 240.5 } } as PerSide<Point>,
 };
 
 // ===== Lưới =====
@@ -1392,32 +1393,32 @@ export function selfTest() {
   ok(Z0 + MAP.zones[1] + MAP.zones[2] === C && MAP.zones[1] === Z0 + MAP.zones[2], 'zones');
   ok(s.blocked.reduce((t, v) => t + v, 0) === blocked && GATES.every(g => !s.blocked[g]), 'blocked');
   run(s, 2, { dx: -1, dy: 0 });
-  ok(a.x >= 64 + CONFIG.footHalf - 1e-6, 'house collision');
+  ok(a.x >= 192 + CONFIG.footHalf - 1e-6, 'house collision');
   a.x = 0.1; a.y = 0.1; run(s, 0.1, { dx: -1, dy: -1 });
   ok(a.x === CONFIG.footHalf && a.y === CONFIG.footHalf, 'map edge');
 
-  a.x = 128.5; a.y = 134.5; run(s, CONFIG.captureSeconds - 0.1);
-  ok(s.owner[idx(128, 134)] === 0, 'not before capture time');
+  a.x = 256.5; a.y = 262.5; run(s, CONFIG.captureSeconds - 0.1);
+  ok(s.owner[idx(256, 262)] === 0, 'not before capture time');
   run(s, 0.2);
-  ok(s.owner[idx(128, 134)] === 1, 'captured in time');
-  a.x = 129.5; run(s, CONFIG.captureSeconds / 2); a.y = 136.5; run(s, 1 / 60);
-  ok(!s.progress.has(idx(129, 134)), 'leaving resets');
-  a.x = 134.5; a.y = 136.5; run(s, 5);
-  ok(s.owner[idx(134, 136)] === 0, 'needs linked neighbour');
+  ok(s.owner[idx(256, 262)] === 1, 'captured in time');
+  a.x = 257.5; run(s, CONFIG.captureSeconds / 2); a.y = 264.5; run(s, 1 / 60);
+  ok(!s.progress.has(idx(257, 262)), 'leaving resets');
+  a.x = 262.5; a.y = 264.5; run(s, 5);
+  ok(s.owner[idx(262, 264)] === 0, 'needs linked neighbour');
 
   quickLine(s); a.x = MAP.gate.x + 0.5; a.y = MAP.gate.y + 0.5; run(s, 1);
   ok(s.route[1] && s.route[1].length === MAP.gate.x - Z0 + 2, 'route');
   ok(workshopState(s).active && knowledgeRate(s, 1) === 1.5, 'workshop bonus');
 
-  s.owner[idx(134, 134)] = 2; relink(s); run(s, 1 / 60);
+  s.owner[idx(262, 262)] = 2; relink(s); run(s, 1 / 60);
   ok(!s.linked[1][G0] && !s.route[1] && workshopState(s).reason === 'wsCut', 'cut');
-  ok(s.owner[idx(135, 134)] === 1 && !s.linked[1][idx(135, 134)], 'cut keeps owner');
+  ok(s.owner[idx(263, 262)] === 1 && !s.linked[1][idx(263, 262)], 'cut keeps owner');
 
   toggleTestSoldier(s, G0); run(s, 1 / 60);
   ok(s.contested.has(G0) && workshopState(s).reason === 'wsCut', 'contested');
   toggleTestSoldier(s, G0);
-  a.x = 134.5; a.y = 134.5; run(s, 4.1);
-  ok(s.owner[idx(134, 134)] === 1 && s.linked[1][G0] && s.route[1], 'reconnect');
+  a.x = 262.5; a.y = 262.5; run(s, 4.1);
+  ok(s.owner[idx(262, 262)] === 1 && s.linked[1][G0] && s.route[1], 'reconnect');
 
   const g = createState();
   g.owner[GATES[0]] = 1; relink(g);
@@ -1428,19 +1429,19 @@ export function selfTest() {
   // Nhà lính, vàng, thợ mỏ, lính khiên
   const e = createState(), mine = (u: Unit) => u.side === 1 && u.kind === 'miner';
   ok(e.gold[1] === 0 && e.units.filter(mine).length === 0 && goldRate(e, 1) === 0 && e.heroes[2].side === 2, 'start');
-  ok(!canPlaceBarracks(e, 1, 58, 110) && !canPlaceBarracks(e, 1, 134, 95) && !canPlaceBarracks(e, 1, 387, 129), 'barracks spot');
+  ok(!canPlaceBarracks(e, 1, 186, 238) && !canPlaceBarracks(e, 1, 262, 223) && !canPlaceBarracks(e, 1, 771, 257), 'barracks spot');
   ok(!recruit(e, 1, 'soldier') && e.msg[1]?.key === 'mNeedBarracks', 'no barracks');
-  ok(!placeBarracks(e, 1, 64, 116) && e.msg[1]?.key === 'mNoGold', 'barracks needs gold');
+  ok(!placeBarracks(e, 1, 192, 244) && e.msg[1]?.key === 'mNoGold', 'barracks needs gold');
   e.gold[1] = 200;
-  ok(placeBarracks(e, 1, 64, 116) && e.gold[1] === 200 - CONFIG.barracks.cost, 'barracks cost');
-  ok(!placeBarracks(e, 1, 64, 122) && e.blocked[idx(65, 117)], 'one barracks');
+  ok(placeBarracks(e, 1, 192, 244) && e.gold[1] === 200 - CONFIG.barracks.cost, 'barracks cost');
+  ok(!placeBarracks(e, 1, 192, 250) && e.blocked[idx(193, 245)], 'one barracks');
   run(e, CONFIG.barracks.build - 0.5);
   ok(!recruit(e, 1, 'soldier'), 'still building');
   run(e, 0.6); e.gold[1] = 500;
   ok(!recruit(e, 1, 'citizen') && e.msg[1]?.key === 'mNeedHut', 'citizen needs hut');
   ok(!RECRUITS.includes('miner') && !RECRUITS.includes('scholar') && !RECRUITS.includes('builder'), 'workers are not recruited');
   ok(!recruit(e, 1, 'soldier') && e.msg[1]?.key === 'mNoRoom', 'no room without houses');
-  ok(placeBarracks(e, 1, 62, 153, 'hut') && placeBarracks(e, 1, 62, 159, 'hut') && e.huts[1].length === 2, 'two houses');
+  ok(placeBarracks(e, 1, 190, 281, 'hut') && placeBarracks(e, 1, 190, 287, 'hut') && e.huts[1].length === 2, 'two houses');
   run(e, CONFIG.hut.build + 0.1); e.gold[1] = 500;
   ok(popCap(e, 1) === 10 && popUsed(e, 1) === 0, 'house room');
   ok(recruit(e, 1, 'soldier') && recruit(e, 1, 'pioneer') && e.gold[1] === 500 - 110 && popUsed(e, 1) === 2, 'recruit');
@@ -1458,13 +1459,13 @@ export function selfTest() {
 
   // Quốc vương đứng yên sát mỏ thì đào 3 vàng/giây; đi thì thôi
   const hm = createState(), kh = hm.heroes[1];
-  kh.x = 60.5; kh.y = 156.5; run(hm, 0.2);
+  kh.x = 188.5; kh.y = 284.5; run(hm, 0.2);
   ok(kh.mining && goldRate(hm, 1) === CONFIG.heroGold, 'hero mines');
   run(hm, 1, { dx: 1, dy: 0 });
   ok(!kh.mining && hm.gold[1] > 0.3 && hm.gold[1] < 0.8, 'hero mining stops when moving');
 
-  const p = addUnit(e, 'soldier', 1, 134.5, 90.5), q = addUnit(e, 'soldier', 2, 135.3, 90.5);
-  p.hold = idx(134, 90); q.hold = idx(135, 90); q.hp = 3;
+  const p = addUnit(e, 'soldier', 1, 262.5, 218.5), q = addUnit(e, 'soldier', 2, 263.3, 218.5);
+  p.hold = idx(262, 218); q.hold = idx(263, 218); q.hp = 3;
   run(e, 0.3);
   ok(p.hp === 10 && q.hp === 3, 'windup');
   run(e, 0.1);
@@ -1472,20 +1473,20 @@ export function selfTest() {
   run(e, 3);
   ok(!e.units.includes(q) && p.hp >= 7, 'kill');
 
-  const sc = addUnit(e, 'soldier', 1, 128.5, 102.5);
-  sc.hold = idx(128, 102); run(e, 4.1);
-  ok(e.owner[idx(128, 102)] === 0, 'soldier does not capture');
-  const h = addUnit(e, 'pioneer', 1, 128.5, 100.5);
-  h.hold = idx(128, 100); run(e, 4.1);
-  ok(e.owner[idx(128, 100)] === 1, 'pioneer captures');
-  orderMove(e, 1, [h], idx(50, 112)); run(e, 26);
-  ok(cellOf(h.x, h.y) === idx(50, 112), 'path around house');
+  const sc = addUnit(e, 'soldier', 1, 256.5, 230.5);
+  sc.hold = idx(256, 230); run(e, 4.1);
+  ok(e.owner[idx(256, 230)] === 0, 'soldier does not capture');
+  const h = addUnit(e, 'pioneer', 1, 256.5, 228.5);
+  h.hold = idx(256, 228); run(e, 4.1);
+  ok(e.owner[idx(256, 228)] === 1, 'pioneer captures');
+  orderMove(e, 1, [h], idx(178, 240)); run(e, 26);
+  ok(cellOf(h.x, h.y) === idx(178, 240), 'path around house');
 
   // Ảnh chụp gửi qua mạng dựng lại đúng trạng thái
   const v = createState();
   applySnapshot(v, JSON.parse(JSON.stringify(snapshot(e, 1, true))));
   ok(v.owner.every((o, i) => o === e.owner[i]) && v.linked[1].every((o, i) => o === e.linked[1][i]), 'snapshot land');
-  ok(v.units.length === e.units.filter(u => u.side === 1).length && v.barracks[1] && v.huts[1].length === 2 && v.blocked[idx(62, 153)] && v.blocked[idx(65, 117)] && v.gold[1] === r2(e.gold[1]), 'snapshot units');
+  ok(v.units.length === e.units.filter(u => u.side === 1).length && v.barracks[1] && v.huts[1].length === 2 && v.blocked[idx(190, 281)] && v.blocked[idx(193, 245)] && v.gold[1] === r2(e.gold[1]), 'snapshot units');
   ok(workshopState(v).reason === workshopState(e).reason, 'snapshot workshop');
 
   // Quốc vương đánh, gục, hồi sinh; quân phá công trình; phá nhà là thắng
@@ -1526,54 +1527,54 @@ export function selfTest() {
 
   const k = createState();
   k.gold[2] = 100;
-  ok(placeBarracks(k, 2, 387, 129), 'enemy barracks');
+  ok(placeBarracks(k, 2, 771, 257), 'enemy barracks');
   k.barracks[2]!.hp = 1;
-  const w3 = addUnit(k, 'soldier', 1, 386.5, 130.5);
+  const w3 = addUnit(k, 'soldier', 1, 770.5, 258.5);
   w3.hold = cellOf(w3.x, w3.y);
   run(k, 2);
-  ok(!k.barracks[2] && !k.blocked[idx(388, 130)], 'barracks destroyed');
+  ok(!k.barracks[2] && !k.blocked[idx(772, 258)], 'barracks destroyed');
   houseOf(k, 2).hp = 1;
-  const w4 = addUnit(k, 'soldier', 1, 451.5, 116.5);
+  const w4 = addUnit(k, 'soldier', 1, 835.5, 244.5);
   w4.hold = cellOf(w4.x, w4.y);
   run(k, 2.5);
   const tEnd = k.time; run(k, 1);
   ok(k.winner === 1 && k.time === tEnd, 'house destroyed wins');
 
   // Hướng mặt: sau lưng x1,5 làm tròn lên, lính khiên đỡ đòn tầm xa từ phía trước
-  const d = createState(), sh = addUnit(d, 'soldier', 1, 134.5, 90.5, 1);   // nhìn sang phải
-  const behind = { x: 133.5, y: 90.5 }, front = { x: 137.5, y: 90.5 }, above = { x: 134.5, y: 89.5 };
+  const d = createState(), sh = addUnit(d, 'soldier', 1, 262.5, 218.5, 1);   // nhìn sang phải
+  const behind = { x: 261.5, y: 218.5 }, front = { x: 265.5, y: 218.5 }, above = { x: 262.5, y: 217.5 };
   ok(damageTo(sh, 1, behind, false) === 2 && damageTo(sh, 2, behind, true) === 3, 'back attack');
   ok(damageTo(sh, 2, front, true) === 1 && damageTo(sh, 1, front, true) === 1 && damageTo(sh, 2, front, false) === 2, 'shield front');
-  ok(damageTo(sh, 2, above, true) === 2 && damageTo(addUnit(d, 'archer', 1, 134.5, 92.5, 1), 2, front, true) === 2, 'side and archer');
+  ok(damageTo(sh, 2, above, true) === 2 && damageTo(addUnit(d, 'archer', 1, 262.5, 220.5, 1), 2, front, true) === 2, 'side and archer');
 
   // Cung thủ bắn từ xa, đứng yên tại chỗ
-  const ar = addUnit(d, 'archer', 1, 132.5, 110.5, 1), mn = addUnit(d, 'miner', 2, 136.5, 110.5);
+  const ar = addUnit(d, 'archer', 1, 260.5, 238.5, 1), mn = addUnit(d, 'miner', 2, 264.5, 238.5);
   ar.hold = cellOf(ar.x, ar.y); mn.hold = cellOf(mn.x, mn.y);
   run(d, UNIT.archer.windup! + 0.05);
-  ok(mn.hp === UNIT.miner.hp - UNIT.archer.attack! && ar.x === 132.5, 'archer shoots');
+  ok(mn.hp === UNIT.miner.hp - UNIT.archer.attack! && ar.x === 260.5, 'archer shoots');
 
   // Giữ tuyến xếp khiên trước, cung sau 2 ô về phía nhà mình
   const fm = createState();
-  const fs = addUnit(fm, 'soldier', 1, 60.5, 110.5, 1), fa = addUnit(fm, 'archer', 1, 60.5, 111.5, 1);
-  const es = addUnit(fm, 'soldier', 2, 387.5, 110.5, 1), ea = addUnit(fm, 'archer', 2, 387.5, 111.5, 1);
-  applyInput(fm, 1, { t: 'order', c: 'hold', g: 1, cell: idx(132, 110) });
-  applyInput(fm, 2, { t: 'order', c: 'hold', g: 1, cell: idx(171, 110) });
-  ok(colOf(fs.hold!) >= 131 && colOf(fa.hold!) === 130 && colOf(es.hold!) <= 172 && colOf(ea.hold!) === 173, 'formation');
+  const fs = addUnit(fm, 'soldier', 1, 188.5, 238.5, 1), fa = addUnit(fm, 'archer', 1, 188.5, 239.5, 1);
+  const es = addUnit(fm, 'soldier', 2, 771.5, 238.5, 1), ea = addUnit(fm, 'archer', 2, 771.5, 239.5, 1);
+  applyInput(fm, 1, { t: 'order', c: 'hold', g: 1, cell: idx(260, 238) });
+  applyInput(fm, 2, { t: 'order', c: 'hold', g: 1, cell: idx(299, 238) });
+  ok(colOf(fs.hold!) >= 259 && colOf(fa.hold!) === 258 && colOf(es.hold!) <= 300 && colOf(ea.hold!) === 301, 'formation');
   ok(fm.orders[1][1].c === 'hold' && fm.orders[1][2].c === 'hold', 'order group 1 only');
 
   // Tiến: chưa tới ô đích thì không chiếm ô đang đứng
-  const ad = createState(), au = addUnit(ad, 'pioneer', 1, 128.5, 110.5, 1);
-  applyInput(ad, 1, { t: 'order', c: 'advance', g: 1, cell: idx(132, 110) });
-  au.hold = idx(132, 110); au.path = []; occupancy(ad);
-  ok(ad.occ.get(idx(128, 110))!.still[1] === 0, 'advance no capture');
+  const ad = createState(), au = addUnit(ad, 'pioneer', 1, 256.5, 238.5, 1);
+  applyInput(ad, 1, { t: 'order', c: 'advance', g: 1, cell: idx(260, 238) });
+  au.hold = idx(260, 238); au.path = []; occupancy(ad);
+  ok(ad.occ.get(idx(256, 238))!.still[1] === 0, 'advance no capture');
   au.cmd = 'hold'; occupancy(ad);
-  ok(ad.occ.get(idx(128, 110))!.still[1] === 1, 'hold captures');
+  ok(ad.occ.get(idx(256, 238))!.still[1] === 1, 'hold captures');
 
   // Đồn trú: thợ mỏ ngừng đào, nhà tự bắn; ra lệnh khác thì thợ mỏ quay lại mỏ
   const gs = createState();
-  addUnit(gs, 'miner', 1, 60.5, 156.5);
+  addUnit(gs, 'miner', 1, 188.5, 284.5);
   applyInput(gs, 1, { t: 'order', c: 'garrison', g: 3 });
-  const foe = addUnit(gs, 'miner', 2, 67.5, 114.5);
+  const foe = addUnit(gs, 'miner', 2, 195.5, 242.5);
   foe.hold = cellOf(foe.x, foe.y);
   run(gs, 0.1);
   ok(goldRate(gs, 1) === CONFIG.baseGold && foe.hp < UNIT.miner.hp && gs.minersIn[1], 'garrison');
@@ -1583,7 +1584,7 @@ export function selfTest() {
 
   // Quân mới tuyển vào nhóm được chọn và theo lệnh của nhóm
   const rq = createState();
-  rq.gold[1] = 200; placeBarracks(rq, 1, 64, 116); placeBarracks(rq, 1, 62, 153, 'hut'); run(rq, CONFIG.barracks.build + 0.1); rq.gold[1] = 500;
+  rq.gold[1] = 200; placeBarracks(rq, 1, 192, 244); placeBarracks(rq, 1, 190, 281, 'hut'); run(rq, CONFIG.barracks.build + 0.1); rq.gold[1] = 500;
   applyInput(rq, 1, { t: 'recruit', kind: 'archer', g: 2 });
   run(rq, UNIT.archer.train! + 0.1);
   ok(rq.units.some(u => u.kind === 'archer' && u.group === 2), 'recruit into group');
@@ -1600,16 +1601,16 @@ export function selfTest() {
   applyInput(rq, 1, { t: 'order', c: 'hold', u: [p2.id] }); run(rq, 1);
   const px = p2.x, py = p2.y; run(rq, 3);
   ok(!p2.roam && p2.x === px && p2.y === py, 'pioneer stays when told');
-  p2.x = 130.5; p2.y = 60.5; p2.hold = idx(130, 60); rq.owner[idx(Z0, 60)] = 1; relink(rq);
-  applyInput(rq, 1, { t: 'order', c: 'hold', u: [p2.id], cell: idx(Z0 + 1, 60) }); run(rq, 2);
-  ok(rq.owner[idx(Z0 + 1, 60)] === 1 && p2.roam === 1 && p2.hold !== idx(Z0 + 1, 60), 'pioneer goes on after an ordered cell');
+  p2.x = 258.5; p2.y = 188.5; p2.hold = idx(258, 188); rq.owner[idx(Z0, 188)] = 1; relink(rq);
+  applyInput(rq, 1, { t: 'order', c: 'hold', u: [p2.id], cell: idx(Z0 + 1, 188) }); run(rq, 2);
+  ok(rq.owner[idx(Z0 + 1, 188)] === 1 && p2.roam === 1 && p2.hold !== idx(Z0 + 1, 188), 'pioneer goes on after an ordered cell');
   for (let c = Z0; c < MAP.gate.x - 1; c++) rq.owner[idx(c, MAP.gate.y)] = 1;
   relink(rq); p1.x = MAP.gate.x - 1.5; p1.y = MAP.gate.y + 0.5; p1.hold = null; run(rq, 6);
   ok(GATES.every(g => rq.owner[g] === 1) && workshopState(rq).active && GATES.includes(cellOf(p1.x, p1.y)), 'pioneer takes the workshop and guards it');
 
   // Nhóm: gán quân, chỉ huy là người vào trước, đổi chỉ huy không hồi máu, chỉ huy chết thì người kế tiếp lên
-  const gr = createState(), g1 = addUnit(gr, 'soldier', 1, 140.5, 90.5), g2 = addUnit(gr, 'soldier', 1, 141.5, 90.5), g3 = addUnit(gr, 'archer', 1, 142.5, 90.5);
-  const ef = addUnit(gr, 'soldier', 2, 170.5, 90.5), gm = addUnit(gr, 'miner', 1, 60.5, 156.5);
+  const gr = createState(), g1 = addUnit(gr, 'soldier', 1, 268.5, 218.5), g2 = addUnit(gr, 'soldier', 1, 269.5, 218.5), g3 = addUnit(gr, 'archer', 1, 270.5, 218.5);
+  const ef = addUnit(gr, 'soldier', 2, 298.5, 218.5), gm = addUnit(gr, 'miner', 1, 188.5, 284.5);
   for (const u of [g1, g2, g3, ef]) u.hold = cellOf(u.x, u.y);
   applyInput(gr, 1, { t: 'group', g: 4, u: [g3.id, g2.id, ef.id, gm.id, gr.heroes[1].id, 999, 'x'] });
   ok(g2.group === 4 && g3.group === 4 && !ef.group && !gm.group && !gr.heroes[1].group, 'assign own troops only');
@@ -1620,7 +1621,7 @@ export function selfTest() {
   ok(g3.lead && !g2.lead && g2.hp === 1 && g3.hp === 11, 'change leader');
   applyInput(gr, 1, { t: 'lead', u: g2.id });
   ok(g2.hp === 3 && g3.hp === 6, 'changing leader does not heal');
-  applyInput(gr, 1, { t: 'order', c: 'advance', u: [g1.id, g2.id], cell: idx(160, 90) });
+  applyInput(gr, 1, { t: 'order', c: 'advance', u: [g1.id, g2.id], cell: idx(288, 218) });
   ok(g1.cmd === 'advance' && g3.cmd === 'hold' && gr.orders[1][4].c === 'hold', 'order picked troops only');
   applyInput(gr, 1, { t: 'order', c: 'garrison', g: 4 });
   ok(g3.cmd === 'garrison' && gr.orders[1][4].c === 'garrison' && gr.minersIn[1], 'order whole group');
@@ -1631,14 +1632,14 @@ export function selfTest() {
   applyInput(gr, 1, { t: 'group', g: 0, u: [g1.id, g3.id] }); applyInput(gr, 1, { t: 'order', c: 'hold', u: [g1.id, g3.id] });
   ok(!g3.lead && !g3.group && g3.hp === 6 && !gr.minersIn[1] && gr.orders[1][4].c === 'hold', 'leave group');
   // Lính cùng nhóm gần chỉ huy +1 đánh, chỉ huy thì không
-  const lb1 = createState(), l1 = addUnit(lb1, 'soldier', 1, 140.7, 90.5, 1), l2 = addUnit(lb1, 'soldier', 1, 140.7, 92.5, 1), t2 = addUnit(lb1, 'miner', 2, 141.5, 92.5), t1 = addUnit(lb1, 'miner', 2, 141.5, 90.5);
+  const lb1 = createState(), l1 = addUnit(lb1, 'soldier', 1, 268.7, 218.5, 1), l2 = addUnit(lb1, 'soldier', 1, 268.7, 220.5, 1), t2 = addUnit(lb1, 'miner', 2, 269.5, 220.5), t1 = addUnit(lb1, 'miner', 2, 269.5, 218.5);
   for (const u of [l1, l2, t1, t2]) { u.hold = cellOf(u.x, u.y); u.face = u.side === 1 ? 0 : 2; }
   run(lb1, 0.5);
   ok(l1.lead && t1.hp === 4 && t2.hp === 3, 'leader attack bonus');
 
   // Vương quốc: lên cấp tốn vàng + Tri thức, mở lính mới; nâng cấp chỉ cho quân tuyển sau
   const kg = createState();
-  kg.gold[1] = 1000; placeBarracks(kg, 1, 64, 116); placeBarracks(kg, 1, 62, 153, 'hut'); run(kg, CONFIG.barracks.build + 0.1);
+  kg.gold[1] = 1000; placeBarracks(kg, 1, 192, 244); placeBarracks(kg, 1, 190, 281, 'hut'); run(kg, CONFIG.barracks.build + 0.1);
   ok(!recruit(kg, 1, 'cavalry') && kg.msg[1]?.key === 'mNeedLevel', 'cavalry needs level 2');
   kg.knowledge[1] = 10;
   ok(!upgradeKingdom(kg, 1) && kg.msg[1]?.key === 'mNoKnow', 'level needs knowledge');
@@ -1650,33 +1651,33 @@ export function selfTest() {
   ok(kg.level[1] === 2 && houseOf(kg, 1).max === 220 && houseOf(kg, 1).hp === 220, 'level 2');
   kg.knowledge[1] = 300; kg.gold[1] = 1000;
   ok(!research(kg, 1, 'forge') && kg.msg[1]?.key === 'mNeedTech' && !research(kg, 1, 'heavyShot'), 'tech needs');
-  const old = addUnit(kg, 'soldier', 1, 134.5, 90.5);
+  const old = addUnit(kg, 'soldier', 1, 262.5, 218.5);
   ok(research(kg, 1, 'shield') && kg.knowledge[1] === 260 && research(kg, 1, 'forge') && !research(kg, 1, 'shield'), 'tech research');
-  const nu = addUnit(kg, 'soldier', 1, 134.5, 92.5);
+  const nu = addUnit(kg, 'soldier', 1, 262.5, 220.5);
   ok(old.hp === 10 && statOf(old).attack === 1 && nu.hp === 13 && statOf(nu).attack === 2, 'tech future only');
   ok(recruit(kg, 1, 'cavalry') && !recruit(kg, 1, 'ram'), 'level unlocks');
   const sv = createState(); applySnapshot(sv, JSON.parse(JSON.stringify(snapshot(kg, 1, true))));
   ok(sv.level[1] === 2 && hasTech(sv, 1, 'forge') && houseOf(sv, 1).max === 220 && sv.units.find(u => u.id === nu.id)?.tech === kg.techs[1], 'snapshot kingdom');
   // Máy phá thành chỉ đánh nhà; Cuốc tốt và Cờ hiệu
-  const rm = createState(), ram = addUnit(rm, 'ram', 1, 134.5, 90.5), foe2 = addUnit(rm, 'soldier', 2, 135.2, 90.5);
+  const rm = createState(), ram = addUnit(rm, 'ram', 1, 262.5, 218.5), foe2 = addUnit(rm, 'soldier', 2, 263.2, 218.5);
   ram.hold = cellOf(ram.x, ram.y); foe2.hold = cellOf(foe2.x, foe2.y); foe2.hp = 99;
   run(rm, 3);
   ok(foe2.hp > 90 - 3 && !ram.atk, 'ram ignores troops');
   rm.techs[1] = 1 << TECHS.indexOf('pickaxe') | 1 << TECHS.indexOf('banner');
-  const fast = addUnit(rm, 'pioneer', 1, 128.5, 120.5);
-  fast.hold = idx(128, 120); run(rm, CONFIG.captureSeconds * 0.85);
-  ok(rm.owner[idx(128, 120)] === 1, 'banner captures faster');
-  addUnit(rm, 'miner', 1, 60.5, 156.5); run(rm, 12);
+  const fast = addUnit(rm, 'pioneer', 1, 256.5, 248.5);
+  fast.hold = idx(256, 248); run(rm, CONFIG.captureSeconds * 0.85);
+  ok(rm.owner[idx(256, 248)] === 1, 'banner captures faster');
+  addUnit(rm, 'miner', 1, 188.5, 284.5); run(rm, 12);
   ok(Math.abs(goldRate(rm, 1) - 1.25) < 1e-9, 'pickaxe');
 
   // Nhà dân tối đa 6; thư viện: học sĩ theo cấp, cộng Tri thức, chiếm chỗ dân; phá thư viện mất học sĩ
   const hs = createState();
   hs.gold[1] = 1000;
   for (let n = 0; n < 6; n++) ok(placeBarracks(hs, 1, 41 + 3 * n, 116, 'hut'), 'house ' + n);
-  ok(!placeBarracks(hs, 1, 44, 122, 'hut') && hs.msg[1]?.key === 'mMaxHuts', 'max houses');
+  ok(!placeBarracks(hs, 1, 172, 250, 'hut') && hs.msg[1]?.key === 'mMaxHuts', 'max houses');
   const lb = createState();
-  lb.gold[1] = 1000; placeBarracks(lb, 1, 62, 153, 'hut');
-  ok(placeBarracks(lb, 1, 64, 116, 'library') && !placeBarracks(lb, 1, 64, 122, 'library') && lb.msg[1]?.key === 'mOneLibrary', 'one library');
+  lb.gold[1] = 1000; placeBarracks(lb, 1, 190, 281, 'hut');
+  ok(placeBarracks(lb, 1, 192, 244, 'library') && !placeBarracks(lb, 1, 192, 250, 'library') && lb.msg[1]?.key === 'mOneLibrary', 'one library');
   run(lb, CONFIG.library.build + 0.1); lb.gold[1] = 1000;
   const cz = (k: Kind = 'citizen') => lb.units.filter(u => u.side === 1 && u.kind === k);
   for (let n = 0; n < 3; n++) recruit(lb, 1, 'citizen');
@@ -1690,7 +1691,7 @@ export function selfTest() {
   ok(lb.scholars[1] === 2 && cz('builder').length === 1, 'scholar leaves the library');
   applyInput(lb, 1, { t: 'job', k: 'miner', u: [cz('builder')[0].id] });
   ok(cz('miner').length === 1 && cz('miner')[0].mine >= 0 && !cz('builder').length && lb.gold[1] === 1000 - 3 * UNIT.citizen.cost!, 'change job for free');
-  addUnit(lb, 'soldier', 1, 60.5, 110.5); addUnit(lb, 'soldier', 1, 60.5, 111.5);
+  addUnit(lb, 'soldier', 1, 188.5, 238.5); addUnit(lb, 'soldier', 1, 188.5, 239.5);
   ok(popUsed(lb, 1) === 5 && !recruit(lb, 1, 'citizen') && lb.msg[1]?.key === 'mNoRoom', 'population cap');
   const ls = createState(); applySnapshot(ls, JSON.parse(JSON.stringify(snapshot(lb, 1, true))));
   ok(ls.library[1] && ls.scholars[1] === 2 && ls.huts[1].length === 1 && ls.units.some(u => u.kind === 'miner'), 'snapshot library');
@@ -1701,72 +1702,72 @@ export function selfTest() {
   const fg = createState(), see = createState(), f1 = fg.fog[1], king = fg.heroes[1];
   const sync = (full = false) => { const snap = JSON.parse(JSON.stringify(snapshot(fg, 1, full))) as Snapshot; applySnapshot(see, snap); return snap; };
   const s0 = sync(true);
-  ok(f1.vis[idx(0, 0)] && f1.vis[idx(Z0 + 1, 5)] && !f1.vis[idx(Z0 + 2, 5)] && f1.known[idx(Z0 + 2, 5)] === 3, 'fog home sight');
+  ok(f1.vis[idx(128, 128)] && f1.vis[idx(Z0 + 1, 5)] && !f1.vis[idx(Z0 + 2, 5)] && f1.known[idx(Z0 + 2, 5)] === 3, 'fog home sight');
   ok(s0.units.length === 1 && s0.house[1] === 0 && houseOf(see, 2).hp === -1 && !JSON.stringify(s0).includes('"gold":['), 'fog hides enemy');
   ok(see.fog[1].vis.every((o, i) => o === f1.vis[i]), 'fog same on both ends');
-  fg.gold[2] = 1000; placeBarracks(fg, 2, 387, 129); fg.owner[idx(383, 131)] = 2; relink(fg); updateFog(fg);
-  ok(sync().works.length === 0 && see.owner[idx(383, 131)] === 0, 'fog hides barracks and land');
-  const scout = addUnit(fg, 'cavalry', 1, 380.5, 131.5); scout.hold = cellOf(scout.x, scout.y); updateFog(fg);
-  ok(sync().works.length === 1 && see.buildings.length === 3 && see.owner[idx(383, 131)] === 2 && !see.barracks[1], 'scout sees barracks and land');
-  scout.hp = 0; destroyBarracks(fg, fg.barracks[2]!); fg.owner[idx(383, 131)] = 0; run(fg, 0.1);
-  ok(sync().works.length === 1 && see.owner[idx(383, 131)] === 2 && !see.fog[1].vis[idx(383, 131)], 'fog keeps last sight');
-  king.x = 380.5; king.y = 131.5; updateFog(fg);
-  ok(sync().works.length === 0 && see.buildings.length === 2 && see.owner[idx(383, 131)] === 0, 'sight refreshes memory');
+  fg.gold[2] = 1000; placeBarracks(fg, 2, 771, 257); fg.owner[idx(767, 259)] = 2; relink(fg); updateFog(fg);
+  ok(sync().works.length === 0 && see.owner[idx(767, 259)] === 0, 'fog hides barracks and land');
+  const scout = addUnit(fg, 'cavalry', 1, 764.5, 259.5); scout.hold = cellOf(scout.x, scout.y); updateFog(fg);
+  ok(sync().works.length === 1 && see.buildings.length === 3 && see.owner[idx(767, 259)] === 2 && !see.barracks[1], 'scout sees barracks and land');
+  scout.hp = 0; destroyBarracks(fg, fg.barracks[2]!); fg.owner[idx(767, 259)] = 0; run(fg, 0.1);
+  ok(sync().works.length === 1 && see.owner[idx(767, 259)] === 2 && !see.fog[1].vis[idx(767, 259)], 'fog keeps last sight');
+  king.x = 764.5; king.y = 259.5; updateFog(fg);
+  ok(sync().works.length === 0 && see.buildings.length === 2 && see.owner[idx(767, 259)] === 0, 'sight refreshes memory');
   for (const g of GATES) fg.owner[g] = 2;
-  king.x = 65.5; king.y = 112.5; updateFog(fg); sync();
+  king.x = 193.5; king.y = 240.5; updateFog(fg); sync();
   ok(see.ws === 2 && workshopState(see).owner === 0, 'workshop holder always known');
-  king.x = 445.5; houseOf(fg, 2).hp = 150; updateFog(fg); sync(); king.x = 65.5; houseOf(fg, 2).hp = 90; updateFog(fg); sync();
+  king.x = 829.5; houseOf(fg, 2).hp = 150; updateFog(fg); sync(); king.x = 193.5; houseOf(fg, 2).hp = 90; updateFog(fg); sync();
   ok(houseOf(see, 2).hp === 150, 'enemy house last seen hp');
   fg.winner = 1; updateFog(fg);
   ok(sync().units.length === 2 && houseOf(see, 2).hp === 90 && see.fog[1].vis.every(o => o), 'map opens at the end');
 
   // Mỏ có hạn: cạn thì thợ sang mỏ có đất nối về nhà sát bên; đất bị cắt thì ngừng đào
-  const mg = createState(), mw = addUnit(mg, 'miner', 1, 60.5, 156.5);
+  const mg = createState(), mw = addUnit(mg, 'miner', 1, 188.5, 284.5);
   run(mg, 1);
   ok(mw.mining && mw.mine === 0 && Math.abs(mg.mineGold[0] + mg.gold[1] - CONFIG.homeMine) < 1e-6, 'mining drains the mine');
   mg.mineGold[0] = 0.5; run(mg, 2);
   ok(mg.mineGold[0] === 0 && !mw.mining && goldRate(mg, 1) === 0, 'mine runs out');
   ok(!mineOpen(mg, 1, 4) && mineOpen(mg, 2, 1) && !mineOpen(mg, 1, 1), 'field mine needs land');
-  for (let c = Z0; c < MINES[4].x; c++) mg.owner[idx(c, 214)] = 1;
-  relink(mg); mw.x = 172.5; mw.y = 214.5; run(mg, 5);
+  for (let c = Z0; c < MINES[4].x; c++) mg.owner[idx(c, 342)] = 1;
+  relink(mg); mw.x = 300.5; mw.y = 342.5; run(mg, 5);
   ok(mw.mine === 4 && mw.mining && mg.mineGold[4] < CONFIG.fieldMine, 'miners move to a field mine');
-  mg.owner[idx(150, 214)] = 0; relink(mg); run(mg, 0.1);
+  mg.owner[idx(278, 342)] = 0; relink(mg); run(mg, 0.1);
   ok(!mw.mining && mw.mine === 4, 'cut land stops mining');
 
   // Tường, cổng, thợ xây: móng yếu, thợ xây xong thì đủ máu; quân mình qua cổng, địch thì không; tường không cắt đất
   const df = createState();
-  df.gold[1] = 2000;
-  applyInput(df, 1, { t: 'wall', a: idx(80, 0), z: idx(80, R - 1) });
-  ok(df.forts[1].length === R && df.gold[1] === 2000 - 5 * R && df.forts[1][0].hp === 6, 'wall line');
-  ok(df.linked[1][idx(85, 90)] && wallLine(idx(3, 3), idx(6, 5)).length === 6, 'wall keeps land linked');
-  ok(placeFort(df, 1, 80, 90, 'gate', 1) && df.forts[1].length === R - 1 && !canPlaceFort(df, 1, 140, 90, 'wall'), 'gate replaces wall');
-  addUnit(df, 'builder', 1, 78.5, 90.5); run(df, 7);
-  ok(barracksReady(fortAt(df, 1, idx(80, 90))!) && fortAt(df, 1, idx(80, 90))!.hp === 100, 'builder builds');
+  df.gold[1] = 5000;
+  applyInput(df, 1, { t: 'wall', a: idx(208, 0), z: idx(208, R - 1) });
+  ok(df.forts[1].length === R && df.gold[1] === 5000 - 5 * R && df.forts[1][0].hp === 6, 'wall line');
+  ok(df.linked[1][idx(213, 218)] && wallLine(idx(131, 131), idx(134, 133)).length === 6, 'wall keeps land linked');
+  ok(placeFort(df, 1, 208, 218, 'gate', 1) && df.forts[1].length === R - 1 && !canPlaceFort(df, 1, 268, 218, 'wall'), 'gate replaces wall');
+  addUnit(df, 'builder', 1, 206.5, 218.5); run(df, 7);
+  ok(barracksReady(fortAt(df, 1, idx(208, 218))!) && fortAt(df, 1, idx(208, 218))!.hp === 100, 'builder builds');
   run(df, 10);
   ok(df.forts[1].filter(b => barracksReady(b)).length >= 4, 'builder moves on');
   for (const b of df.forts[1]) { b.t = CONFIG[b.kind].build; b.hp = b.max; }
-  const gi = addUnit(df, 'soldier', 1, 76.5, 91.5), go = addUnit(df, 'soldier', 2, 83.5, 110.5), gp = addUnit(df, 'pioneer', 2, 83.5, 140.5);
-  ok(findPath(df, 1, idx(76, 91), i => i === idx(84, 91)) && !findPath(df, 2, idx(84, 91), i => i === idx(76, 91)), 'gate lets own side through');
-  gi.hold = idx(84, 91); go.hold = idx(76, 110); gp.hold = idx(76, 140); run(df, 4);
-  ok(!sameRegion(df, 2, idx(84, 91), idx(76, 91)) && sameRegion(df, 1, idx(76, 91), idx(84, 91)), 'wall splits the map for the enemy only');
-  ok(gi.x > 84 && go.x > 81 && gp.x > 81, 'wall stops the enemy');
-  ok(fortAt(df, 1, idx(80, 110))!.hp < 60, 'enemy attacks the wall in the way');
-  fortAt(df, 1, idx(80, 110))!.hp = 1; run(df, 6);
-  ok(!df.blocked[idx(80, 110)] && cellOf(go.x, go.y) === idx(76, 110), 'enemy breaks through');
+  const gi = addUnit(df, 'soldier', 1, 204.5, 219.5), go = addUnit(df, 'soldier', 2, 211.5, 238.5), gp = addUnit(df, 'pioneer', 2, 211.5, 268.5);
+  ok(findPath(df, 1, idx(204, 219), i => i === idx(212, 219)) && !findPath(df, 2, idx(212, 219), i => i === idx(204, 219)), 'gate lets own side through');
+  gi.hold = idx(212, 219); go.hold = idx(204, 238); gp.hold = idx(204, 268); run(df, 4);
+  ok(!sameRegion(df, 2, idx(212, 219), idx(204, 219)) && sameRegion(df, 1, idx(204, 219), idx(212, 219)), 'wall splits the map for the enemy only');
+  ok(gi.x > 212 && go.x > 209 && gp.x > 209, 'wall stops the enemy');
+  ok(fortAt(df, 1, idx(208, 238))!.hp < 60, 'enemy attacks the wall in the way');
+  fortAt(df, 1, idx(208, 238))!.hp = 1; run(df, 6);
+  ok(!df.blocked[idx(208, 238)] && cellOf(go.x, go.y) === idx(204, 238), 'enemy breaks through');
 
   // Tháp: cần cung thủ mới bắn, nâng cấp chứa hai người, sập thì người ra ngoài
   const tw = createState();
   tw.gold[1] = 1000;
-  ok(placeFort(tw, 1, 70, 120, 'tower', 1) && tw.msg[1]?.key === 'mNeedBuilder', 'tower placed');
-  const tb = tw.forts[1][0], tc = idx(70, 120);
+  ok(placeFort(tw, 1, 198, 248, 'tower', 1) && tw.msg[1]?.key === 'mNeedBuilder', 'tower placed');
+  const tb = tw.forts[1][0], tc = idx(198, 248);
   const tv = createState(), tsync = (full = false) => applySnapshot(tv, JSON.parse(JSON.stringify(snapshot(tw, 1, full))));
   tsync(true);
-  const a1 = addUnit(tw, 'archer', 1, 67.5, 120.5, 1), a2 = addUnit(tw, 'archer', 1, 67.5, 121.5, 1);
+  const a1 = addUnit(tw, 'archer', 1, 195.5, 248.5, 1), a2 = addUnit(tw, 'archer', 1, 195.5, 249.5, 1);
   a1.hold = cellOf(a1.x, a1.y); a2.hold = cellOf(a2.x, a2.y);
   applyInput(tw, 1, { t: 'tower', do: 'in', c: tc, u: [a1.id] });
   ok(a1.into < 0 && tw.msg[1]?.key === 'mTowerBusy', 'tower not ready');
-  addUnit(tw, 'builder', 1, 69.5, 123.5); run(tw, 9);
-  const prey = addUnit(tw, 'miner', 2, 78.5, 121.5); prey.hold = cellOf(prey.x, prey.y); prey.hp = 50;
+  addUnit(tw, 'builder', 1, 197.5, 251.5); run(tw, 9);
+  const prey = addUnit(tw, 'miner', 2, 206.5, 249.5); prey.hold = cellOf(prey.x, prey.y); prey.hp = 50;
   run(tw, 1);
   ok(barracksReady(tb) && prey.hp === 50, 'empty tower is silent');
   applyInput(tw, 1, { t: 'tower', do: 'in', c: tc, u: [a1.id, a2.id] });
@@ -1786,15 +1787,15 @@ export function selfTest() {
   hit(tw, tb, 999, prey, false); run(tw, 0.1); tsync();
   ok(!tw.forts[1].length && !tv.forts[1].length && tw.units.filter(u => u.kind === 'archer').length === 2 && !tw.blocked[tc], 'tower falls, archers live');
   // Tháp trống không có tầm nhìn, có cung thủ mới có
-  const tf = createState(), tt = buildBarracks(tf, 1, 150, 120, 'tower');
+  const tf = createState(), tt = buildBarracks(tf, 1, 278, 248, 'tower');
   updateFog(tf);
-  ok(!tf.fog[1].vis[idx(150, 120)] && !tf.fog[1].vis[idx(155, 120)], 'empty tower is blind');
+  ok(!tf.fog[1].vis[idx(278, 248)] && !tf.fog[1].vis[idx(283, 248)], 'empty tower is blind');
   tt.crew = 1; updateFog(tf);
-  ok(tf.fog[1].vis[idx(155, 120)], 'manned tower sees');
+  ok(tf.fog[1].vis[idx(283, 248)], 'manned tower sees');
   // Lính thường đánh công trình nửa sát thương, máy phá thành đủ
-  const sf = createState(), s1 = addUnit(sf, 'soldier', 1, 447.5, 112.5); s1.hold = cellOf(s1.x, s1.y); sf.heroes[2].x = 180; run(sf, 0.5);
+  const sf = createState(), s1 = addUnit(sf, 'soldier', 1, 831.5, 240.5); s1.hold = cellOf(s1.x, s1.y); sf.heroes[2].x = 180; run(sf, 0.5);
   ok(houseOf(sf, 2).hp === 199.5, 'troops hit buildings softly');
-  s1.hp = 0; const sr = addUnit(sf, 'ram', 1, 447.5, 112.5); sr.hold = cellOf(sr.x, sr.y); run(sf, 1.2);
+  s1.hp = 0; const sr = addUnit(sf, 'ram', 1, 831.5, 240.5); sr.hold = cellOf(sr.x, sr.y); run(sf, 1.2);
   ok(houseOf(sf, 2).hp === 191.5, 'ram hits buildings fully');
 
   const m = createState();
@@ -1806,6 +1807,6 @@ export function selfTest() {
   applyInput(m, 1, { t: 'order', c: 'hold', g: 6, cell: 5 });
   applyInput(m, 1, { t: 'recruit', kind: 'hero' });
   ok(m.orders[1][1].c === 'hold' && m.orders[1][1].cell === -1, 'order checks');
-  ok(m.moves[1].dx === 1 && m.moves[1].dy === 0 && m.gold[1] === CONFIG.startGold && m.owner[idx(134, 134)] === 0, 'input checks');
+  ok(m.moves[1].dx === 1 && m.moves[1].dy === 0 && m.gold[1] === CONFIG.startGold && m.owner[idx(262, 262)] === 0, 'input checks');
   return fails;
 }

@@ -306,3 +306,12 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 ### Quân cao tối đa 2 ô · 22/12/2026
 
 **Người tạo game yêu cầu 22/12/2026.** Trừ hai vua, mọi quân và dân vẽ trong 2 ô tính từ điểm tiếp đất, kể cả cờ chỉ huy và thanh máu. Cờ chỉ huy chuyển sang cắm bên trái thân, đỉnh cờ đúng 2 ô; cờ của lính mở đất và thanh máu của nó hạ thấp xuống. Chỉ đổi cách vẽ, không đổi luật hay PROTOCOL.
+
+### Bản đồ 1024 × 512, quân nhanh gấp đôi · 22/12/2026
+
+**Người tạo game chọn 22/12/2026** bản đồ 1024 × 512 và game nhanh hơn. Tốc độ quân và giới hạn tường được người tạo game duyệt cùng ngày. PROTOCOL lên 15: phải deploy Cloudflare trước khi gộp.
+- **Vị trí:** ba vùng 256 / 512 / 256. Mọi hàng dời xuống 128. Nhà, mỏ nhà, chỗ hồi sinh dời sang phải 128 cột (Stoneford đối xứng), nên cách biên vùng nhà như cũ. Xưởng Cổ và cổng ở chính giữa (510, 258) và (511, 262). Mỏ giao chiến cách biên 53 cột như cũ: (309, 181), (711, 181), (309, 341), (711, 341).
+- **Tốc độ gấp đôi:** vua 10, lính khiên và cung thủ 7, lính mở đất 8, lính giáo, thợ mỏ, dân, thợ xây 6, kỵ binh 12 (Phi ngựa +2), máy phá thành 3. Lướt giữ 3 ô.
+- **Tường:** giới hạn 600 đoạn để chắn hết 512 hàng.
+- **Bot:** vùng dừng của vua rộng theo tốc độ (`UNIT.hero.speed * 0.03`) để vua không lắc quanh mỏ. Bot Vừa có thể phá nhà ở đợt đầu trước khi chiếm xong hàng cổng.
+- **Đo trên máy người tạo game:** nhịp trung bình khoảng 2 ms, nhịp nặng nhất 20–30 ms (bản 512 × 256 khoảng 8 ms); mỗi lần chiếm ô tính lại đất nối khoảng 11 ms. Ảnh chụp đầy đủ lúc vào phòng khoảng 525 KB. Trình duyệt vẫn 60 khung hình/giây.
