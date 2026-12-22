@@ -117,8 +117,8 @@ function drawUnit(u: Unit) {
     return;
   }
   const sx = fx || (u.side === 1 ? 1 : -1);
-  const tall = { ram: 1.35, cavalry: 1.85, pioneer: 2.1 }[u.kind as string] ?? 1.6;   // chiều cao hình kể cả thanh máu, để cắm cờ
-  if (u.lead) flag(x - k * 0.2, y - k * tall, COL.gold);      // chỉ huy: cờ vàng trên đầu, hai bên đều thấy
+  // Trừ vua, mọi quân vẽ trong 2 ô tính từ điểm tiếp đất, kể cả cờ chỉ huy và thanh máu.
+  if (u.lead) flag(x - k * 0.55, y - k * 1.2, COL.gold);      // chỉ huy: cờ vàng cắm bên trái, đỉnh cờ cao đúng 2 ô
   ctx.lineWidth = Math.max(1, k * 0.08); ctx.fillStyle = COL.side[u.side]; ctx.strokeStyle = COL.dark[u.side];
   if (u.kind === 'ram' || u.kind === 'cavalry') {             // máy phá thành: hộp có bánh và khúc gỗ; kỵ binh: ngựa và người cưỡi
     const ram = u.kind === 'ram', w = k * (ram ? 1.3 : 1.1), h = k * (ram ? 0.8 : 0.55), top = y - h - (ram ? k * 0.15 : k * 0.35);
@@ -148,12 +148,12 @@ function drawUnit(u: Unit) {
     ctx.fillStyle = builder ? '#ff8a1f' : COL.mine; ctx.fillRect(x - w / 2, top - k * 0.22, w, k * 0.24); ctx.strokeRect(x - w / 2, top - k * 0.22, w, k * 0.24);
     if (u.mining && (performance.now() / 300 | 0) % 2) { ctx.beginPath(); ctx.moveTo(x + w / 2, top + h * 0.3); ctx.lineTo(x + w, top + h * 0.7); ctx.stroke(); }
   } else if (pioneer) {                                       // cờ cắm đất
-    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - k * 0.6); ctx.stroke();
-    ctx.fillStyle = COL.mine; ctx.fillRect(x, top - k * 0.6, k * 0.35, k * 0.22); ctx.strokeRect(x, top - k * 0.6, k * 0.35, k * 0.22);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - k * 0.45); ctx.stroke();
+    ctx.fillStyle = COL.mine; ctx.fillRect(x, top - k * 0.45, k * 0.35, k * 0.22); ctx.strokeRect(x, top - k * 0.45, k * 0.35, k * 0.22);
   } else {                                                    // khiên sáng phía trước
     ctx.fillStyle = '#eef2f8'; ctx.fillRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45); ctx.strokeRect(x - w * 0.35, top + h * 0.3, w * 0.7, h * 0.45);
   }
-  hpBar(x, top - k * (miner ? 0.45 : pioneer ? 0.8 : 0.3), k * 0.9, u.hp, maxHp(u));
+  hpBar(x, top - k * (miner ? 0.45 : pioneer ? 0.65 : 0.3), k * 0.9, u.hp, maxHp(u));
 }
 
 function outlineCell(i: number, color: string, width: number) {
