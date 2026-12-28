@@ -329,6 +329,6 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 **Người tạo game yêu cầu 28/12/2026:** nhà chính có cửa, vua đi vào từ cửa; trong nhà có một góc mở chế độ luyện tập; Truy kích (game phản xạ người tạo game gửi, giữ nguyên trong `web/frontend/src/truy-kich.js`) là một bài trong đó; mỗi điểm +0,01% tốc độ di chuyển; vua tối đa 15 ô/giây.
 - **Cửa (`doorOf`):** ô sát mặt nhà quay ra giữa bản đồ, hàng giữa nhà. Vua đứng ở ô cửa và bấm đi về phía nhà thì vào trong (`s.inside`). Trong nhà vua đứng yên ở giữa nhà, hồi máu, địch không thấy và không đánh được (`exposed`). Tin nhắn `{ t: 'out' }` đưa vua ra ô cửa. Bot lỡ vào thì ra ngay.
 - **Phòng (`frontend/src/hall.ts`):** chỉ có ở trình duyệt. Góc vàng mở danh sách luyện tập (hiện có Truy kích), Esc trong Truy kích về phòng, đi xuống qua cửa phòng để ra bản đồ.
-- **Cộng tốc độ (`CONFIG.drill`):** mỗi điểm +0,01%, cộng dồn qua mọi lượt trong trận, tối đa +50% (15 ô/giây). Đề xuất, chờ người tạo game duyệt: tính lại từ 0 mỗi trận; máy chủ chỉ nhận tối đa 3 điểm cho mỗi giây vua đã ở trong nhà, vì điểm do trình duyệt báo.
+- **Cộng tốc độ (`CONFIG.drill`):** mỗi điểm +0,01%, cộng dồn qua mọi lượt trong trận, tối đa +50% (15 ô/giây). Người tạo game duyệt cùng ngày: tính lại từ 0 mỗi trận; máy chủ chỉ nhận tối đa 3 điểm cho mỗi giây vua đã ở trong nhà, vì điểm do trình duyệt báo.
 - PROTOCOL lên 17; ảnh chụp `kd` thêm tốc độ cộng và cờ trong nhà. Chữ trong Truy kích chỉ có tiếng Việt.
 - **Chưa làm:** chặn xây tường lên ô cửa (vua ra sẽ kẹt trong tường của mình).
