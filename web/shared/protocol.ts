@@ -13,7 +13,8 @@ export type ClientMsg =
   | { t: 'auth'; token: string }
   | { t: 'move'; dx: number; dy: number }
   | { t: 'dash'; dx: number; dy: number }                // vua lướt
-  | { t: 'drill'; score: number }                       // điểm một lượt Truy kích, vua phải đang ở nhà
+  | { t: 'drill'; score: number }                       // điểm một lượt Truy kích, vua phải đang trong nhà
+  | { t: 'out' }                                         // vua ra khỏi nhà chính qua cửa
   | { t: 'hit'; on: boolean }                            // phím đánh của vua: bấm xuống, thả ra
   | { t: 'build'; c: number; r: number; b?: Works }      // b: nhà lính (mặc định), nhà dân hoặc thư viện
   | { t: 'build'; c: number; r: number; b: 'gate'; v: 0 | 1 }   // v = 1: cổng dọc

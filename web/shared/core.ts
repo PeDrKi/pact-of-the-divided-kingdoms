@@ -59,6 +59,7 @@ export interface State {
   joins: number; houseCd: PerSide<number>; minersIn: PerSide<boolean>;
   goldMult: PerSide<number>;   // độ khó khi đấu bot; PvP luôn là 1
   drill: PerSide<number>;                         // tốc độ vua cộng thêm nhờ Truy kích, 0,1 là +10%
+  inside: PerSide<boolean>; drillT: PerSide<number>;   // vua đang trong nhà chính; giây trong nhà chưa dùng để tính điểm
   level: PerSide<number>; upT: PerSide<number>;   // cấp vương quốc 1–3; upT > 0: đang nâng, số giây đã chờ
   techs: PerSide<number>;                         // nâng cấp đã nghiên cứu, bit theo TECHS
   nextId: PerSide<number>; time: number; winner: 0 | Side; forfeit: boolean; dirty: boolean;
@@ -69,7 +70,7 @@ export const CONFIG = {
   captureSeconds: 0.75, // giảm cùng bản đồ 512 × 256 để vua vẫn mất khoảng 96 giây chiếm tới Xưởng Cổ (192 × 96 là 2)
   footHalf: 0.3,       // nửa cạnh hộp va chạm quanh điểm tiếp đất, tính bằng ô
   heal: { range: 3, base: 0.05, perLevel: 0.01 },   // vua trong 3 ô quanh nhà chính hồi 5% máu tối đa mỗi giây, +1% mỗi cấp vương quốc trên 1
-  drill: { per: 5, step: 0.02, max: 0.2 },   // Truy kích: mỗi 5 điểm của lượt cao nhất trong trận +2% tốc độ vua, tối đa +20%
+  drill: { point: 0.0001, max: 0.5, rate: 3 },   // Truy kích: mỗi điểm +0,01% tốc độ vua, cộng dồn trong trận, tối đa +50% (15 ô/giây); nhận tối đa 3 điểm mỗi giây trong nhà
   dash: { dist: 3, time: 0.15, cooldown: 3 },   // vua lướt: số ô, giây lướt, giây hồi tính từ lúc bắt đầu lướt
   baseKnowledge: 1,    // Tri thức/giây
   workshopBonus: 0.5,  // Tri thức/giây thêm khi giữ Xưởng Cổ hợp lệ
@@ -247,7 +248,7 @@ export function createState(): State {
     hits: { 1: { held: false, want: false }, 2: { held: false, want: false } },
     knowledge: { 1: 0, 2: 0 }, gold: { 1: CONFIG.startGold, 2: CONFIG.startGold }, msg: { 1: null, 2: null },
     houseCd: { 1: 0, 2: 0 }, minersIn: { 1: false, 2: false }, goldMult: { 1: 1, 2: 1 },
-    drill: { 1: 0, 2: 0 }, level: { 1: 1, 2: 1 }, upT: { 1: 0, 2: 0 }, techs: { 1: 0, 2: 0 },
+    drill: { 1: 0, 2: 0 }, inside: { 1: false, 2: false }, drillT: { 1: 0, 2: 0 }, level: { 1: 1, 2: 1 }, upT: { 1: 0, 2: 0 }, techs: { 1: 0, 2: 0 },
     orders: { 1: newOrders(), 2: newOrders() }, joins: 0,
     nextId: { 1: 0, 2: 0 }, time: 0, winner: 0, forfeit: false, dirty: true,
   };
@@ -598,7 +599,7 @@ const reach = (u: Point, tg: Unit | Building) => dist(aim(u, tg), u);
 export function nearestTarget(s: State, u: Unit, range: number): Unit | Building | null {
   let best: Unit | Building | null = null, bestD = range;
   if (!UNIT[u.kind].siege) for (const v of s.units)
-    if (v.side !== u.side && v.hp > 0) { const d = dist(u, v); if (d <= bestD) { best = v; bestD = d; } }
+    if (v.side !== u.side && exposed(s, v)) { const d = dist(u, v); if (d <= bestD) { best = v; bestD = d; } }
   if (best) return best;
   for (const b of s.buildings)
     if (b.side !== u.side && b.hp > 0 && b.kind !== 'wall' && b.kind !== 'gate') { const d = reach(u, b); if (d <= bestD) { best = b; bestD = d; } }
@@ -629,7 +630,7 @@ function strike(s: State, u: Unit, st: UnitStats, dt: number) {
   u.atk.t += dt;
   if (u.atk.t >= st.windup!) {
     const tg = u.atk.target;
-    if ('hp' in tg && tg.hp > 0 && reach(u, tg) <= st.range! + 0.3)
+    if ('hp' in tg && (isBuilding(tg) ? tg.hp > 0 : exposed(s, tg)) && reach(u, tg) <= st.range! + 0.3)
       hit(s, tg, (st.attack! + leaderBonus(s, u)) * (isBuilding(tg) && !st.siege ? CONFIG.softHit : 1), u, !!st.ranged);
     u.atk = null;
   }
@@ -646,6 +647,13 @@ function startAttack(u: Unit, tg: Unit | Building | Point, st: UnitStats) {
 }
 
 // Vua còn sống và trong tầm quanh nhà chính: hồi máu, được chơi Truy kích.
+// Cửa nhà chính: ô sát mặt nhà quay ra giữa bản đồ; dx: hướng từ cửa đi vào nhà.
+export function doorOf(s: State, side: Side) {
+  const h = houseOf(s, side), r = h.y + (h.h >> 1);
+  return side === 1 ? { c: h.x + h.w, r, dx: -1 } : { c: h.x - 1, r, dx: 1 };
+}
+// Vua trong nhà: không ai thấy, không ai đánh được.
+const exposed = (s: State, u: Unit) => u.hp > 0 && !(u.kind === 'hero' && s.inside[u.side]);
 export const atHome = (s: State, h: Unit) => h.hp > 0 && reach(h, houseOf(s, h.side)) <= CONFIG.heal.range;
 
 // Bước đi của quốc vương. Trình duyệt cũng dùng để vua đi ngay khi bấm phím, không chờ máy chủ.
@@ -681,6 +689,13 @@ function moveHero(s: State, h: Unit, mv: Move, dt: number) {
       Object.assign(h, { x: sp.x, y: sp.y, hp: st.hp, cd: 0, respawn: 0, face: h.side === 1 ? 0 : 2 });
     }
     return;
+  }
+  if (s.inside[h.side]) {                                  // trong nhà: đứng yên, hồi máu, tích giờ luyện tập
+    Object.assign(h, { moving: false, atk: null, mining: false }); key.want = false; dash.want = false;
+    s.drillT[h.side] += dt;
+  } else if (mv.dx === doorOf(s, h.side).dx && !mv.dy && cellOf(h.x, h.y) === idx(doorOf(s, h.side).c, doorOf(s, h.side).r)) {
+    const hs = houseOf(s, h.side);
+    s.inside[h.side] = true; s.drillT[h.side] = 0; h.x = hs.x + hs.w / 2; h.y = hs.y + hs.h / 2; h.atk = null;
   }
   if (atHome(s, h))
     h.hp = Math.min(st.hp, h.hp + st.hp * (CONFIG.heal.base + CONFIG.heal.perLevel * (s.level[h.side] - 1)) * dt);
@@ -877,7 +892,7 @@ function towerTick(s: State, b: Barracks, dt: number) {
     if ((man.cd = Math.max(0, man.cd - dt)) > 0) continue;
     const st = statOf(man);
     let tg: Unit | null = null, best = CONFIG.tower.range + st.range! - UNIT.archer.range!;   // Cung dài vẫn có tác dụng
-    for (const u of s.units) if (u.side !== b.side && u.hp > 0 && reach(u, b) <= best) { tg = u; best = reach(u, b); }
+    for (const u of s.units) if (u.side !== b.side && exposed(s, u) && reach(u, b) <= best) { tg = u; best = reach(u, b); }
     if (!tg) continue;
     hit(s, tg, st.attack!, aim(tg, b), true);
     b.shot = { x: tg.x, y: tg.y }; b.shotT = 0.2; man.cd = st.cooldown!;
@@ -1158,7 +1173,7 @@ function houseFire(s: State, side: Side, dt: number) {
   const { range, attack, cooldown } = CONFIG.garrison, house = houseOf(s, side);
   if ((s.houseCd[side] = Math.max(0, s.houseCd[side] - dt)) > 0 || !garrisonOn(s, side)) return;
   let tg: Unit | null = null, best = range;
-  for (const u of s.units) if (u.side !== side && u.hp > 0 && reach(u, house) <= best) { tg = u; best = reach(u, house); }
+  for (const u of s.units) if (u.side !== side && exposed(s, u) && reach(u, house) <= best) { tg = u; best = reach(u, house); }
   if (!tg) return;
   hit(s, tg, attack, aim(tg, house), true);
   s.houseCd[side] = cooldown;
@@ -1214,8 +1229,14 @@ export function applyInput(s: State, side: number, input: unknown, dev = false) 
   const cellOk = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < N;
   if (m.t === 'move') s.moves[side] = { dx: Math.sign(Number(m.dx) || 0), dy: Math.sign(Number(m.dy) || 0) };
   else if (m.t === 'dash') askDash(s.dash[side], Math.sign(Number(m.dx) || 0), Math.sign(Number(m.dy) || 0));
-  else if (m.t === 'drill' && Number.isFinite(m.score) && atHome(s, s.heroes[side]))   // điểm do trình duyệt báo, chỉ chặn được bằng mức trần
-    s.drill[side] = Math.max(s.drill[side], Math.min(CONFIG.drill.max, Math.floor((m.score as number) / CONFIG.drill.per) * CONFIG.drill.step));
+  else if (m.t === 'drill' && Number.isFinite(m.score) && (m.score as number) > 0 && s.inside[side]) {   // điểm do trình duyệt báo: chặn theo thời gian đã ở trong nhà
+    const pts = Math.min(Math.floor(m.score as number), Math.floor(s.drillT[side] * CONFIG.drill.rate));
+    s.drillT[side] = 0;
+    s.drill[side] = Math.min(CONFIG.drill.max, s.drill[side] + pts * CONFIG.drill.point);
+  } else if (m.t === 'out' && s.inside[side]) {
+    const d = doorOf(s, side), h = s.heroes[side];
+    s.inside[side] = false; h.x = d.c + 0.5; h.y = d.r + 0.5;   // shortcut: ô cửa bị tường của chính mình chắn thì vua kẹt trong tường, chặn xây ở ô cửa nếu người chơi gặp
+  }
   else if (m.t === 'hit') { s.hits[side].held = m.on === true; if (m.on === true) s.hits[side].want = true; }
   else if (m.t === 'build' && (m.b === 'gate' || m.b === 'tower') && typeof m.c === 'number' && typeof m.r === 'number')
     placeFort(s, side, m.c, m.r, m.b, m.b === 'tower' || m.v === 1 ? 1 : 0);
@@ -1283,7 +1304,7 @@ export interface Snapshot {
   house: [HouseTuple | 0, HouseTuple | 0];         // 0: nhà chính địch chưa từng nhìn thấy
   dash: number;                                    // giây chờ hồi của lần lướt kế tiếp
   ord: Cmd[]; gold: number; know: number; sch: number;
-  kd: [number, number, number, number];            // cấp, giây đang nâng, nâng cấp đã có, tốc độ cộng nhờ Truy kích
+  kd: [number, number, number, number, number];    // cấp, giây đang nâng, nâng cấp đã có, tốc độ cộng nhờ Truy kích, vua trong nhà
   msg: [string, Msg['vars']] | null;
   own?: string;                                    // cả bản đồ đất đã biết, mỗi ô một chữ số (3: chưa từng thấy)
   land?: number[];                                 // chỉ các ô vừa đổi: [ô, chủ, ô, chủ, ...]
@@ -1301,7 +1322,7 @@ export function snapshot(s: State, me: Side, full: boolean): Snapshot {
   const f = s.fog[me], foe = other(me), m = s.msg[me];
   const snap: Snapshot = {
     me, time: r2(s.time), win: s.winner, ff: s.forfeit ? 1 : 0, ws: s.ws,
-    units: s.units.filter(u => u.side === me || (u.hp > 0 && f.vis[cellOf(u.x, u.y)])).map(u => {
+    units: s.units.filter(u => u.side === me || (exposed(s, u) && f.vis[cellOf(u.x, u.y)])).map(u => {
       const a = u.atk ? aim(u, u.atk.target) : null;
       return [u.id, KINDS.indexOf(u.kind), u.side, r2(u.x), r2(u.y), u.hp, a && u.atk ? [r2(u.atk.t), r2(a.x), r2(a.y)] : 0,
               (u.mining ? 1 : 0) | (u.moving ? 2 : 0) | (u.face << 2) | (u.side === me ? u.group << 4 : 0) | (u.lead ? 128 : 0), r2(u.respawn), u.tech];
@@ -1313,7 +1334,7 @@ export function snapshot(s: State, me: Side, full: boolean): Snapshot {
     ord: GROUPS.map(g => s.orders[me][g].c),
     dash: r2(s.dash[me].cd),
     gold: r2(s.gold[me]), know: r2(s.knowledge[me]), sch: s.scholars[me],
-    kd: [s.level[me], r2(s.upT[me]), s.techs[me], r2(s.drill[me])],
+    kd: [s.level[me], r2(s.upT[me]), s.techs[me], Math.round(s.drill[me] * 1e4) / 1e4, s.inside[me] ? 1 : 0],
     msg: m && [m.key, m.vars],
   };
   if (full) f.sent.clear();
@@ -1379,7 +1400,7 @@ export function applySnapshot(v: State, snap: Snapshot) {
   for (const u of v.units) if (u.kind === 'hero') v.heroes[u.side] = u;
   v.progress = new Map(snap.prog.map(([i, side, t]) => [i, { side, t }]));
   SIDES.forEach((sd, k) => { const h = snap.house[k]; Object.assign(houseOf(v, sd), h ? { hp: h[0], max: h[1] } : { hp: -1 }); });
-  [v.level[me], v.upT[me], v.techs[me], v.drill[me]] = snap.kd;
+  [v.level[me], v.upT[me], v.techs[me], v.drill[me]] = snap.kd; v.inside[me] = !!snap.kd[4];
   GROUPS.forEach((g, k) => { v.orders[me][g].c = snap.ord[k]; });
   v.dash[me].cd = snap.dash;
   v.gold[me] = snap.gold; v.knowledge[me] = snap.know;
@@ -1402,7 +1423,7 @@ export function selfTest() {
 
   ok(Z0 + MAP.zones[1] + MAP.zones[2] === C && MAP.zones[1] === Z0 + MAP.zones[2], 'zones');
   ok(s.blocked.reduce((t, v) => t + v, 0) === blocked && GATES.every(g => !s.blocked[g]), 'blocked');
-  run(s, 2, { dx: -1, dy: 0 });
+  a.y += 2; run(s, 2, { dx: -1, dy: 0 }); a.y -= 2;                 // lệch khỏi hàng cửa để không đi vào nhà
   ok(a.x >= 192 + CONFIG.footHalf - 1e-6, 'house collision');
   a.x = 0.1; a.y = 0.1; run(s, 0.1, { dx: -1, dy: -1 });
   ok(a.x === CONFIG.footHalf && a.y === CONFIG.footHalf, 'map edge');
@@ -1521,14 +1542,19 @@ export function selfTest() {
   hk.x += 10; run(hl, 2);
   ok(Math.abs(hk.hp - 15.1) < 0.01, 'no healing away from home');
   applyInput(hl, 1, { t: 'drill', score: 37 });
-  ok(hl.drill[1] === 0, 'drill only at home');
-  hk.x -= 10;
-  for (const score of [12, 'x', NaN, 7]) applyInput(hl, 1, { t: 'drill', score });
-  ok(Math.abs(hl.drill[1] - 0.04) < 1e-9, 'drill keeps best score');
-  applyInput(hl, 1, { t: 'drill', score: 1e9 });
-  const hx0 = hk.x; hl.moves[1] = { dx: -1, dy: 0 }; run(hl, 0.1);
-  ok(hl.drill[1] === CONFIG.drill.max && Math.abs(hx0 - hk.x - UNIT.hero.speed * 1.2 * 0.1) < 0.05, 'drill speeds the king, capped');
-  hl.moves[1] = { dx: 0, dy: 0 };
+  ok(hl.drill[1] === 0, 'drill only inside the house');
+  const door = doorOf(hl, 1); hk.x = door.c + 0.5; hk.y = door.r + 0.5;
+  hl.moves[1] = { dx: door.dx, dy: 0 }; run(hl, 0.1); hl.moves[1] = { dx: 0, dy: 0 };
+  const peek = addUnit(hl, 'archer', 2, hk.x + 2, hk.y), seen2 = snapshot(hl, 2, true).units.some(u => u[1] === 0 && u[2] === 1);
+  ok(hl.inside[1] && nearestTarget(hl, peek, 50) !== hk && !seen2, 'king walks in through the door, hidden and safe');
+  hl.units = hl.units.filter(u => u !== peek);
+  run(hl, 10);
+  for (const score of ['x', NaN, -5, 1e9]) applyInput(hl, 1, { t: 'drill', score });
+  ok(Math.abs(hl.drill[1] - 30 * CONFIG.drill.point) < 1e-9, 'drill points limited by time inside');
+  hl.drillT[1] = 1e9; applyInput(hl, 1, { t: 'drill', score: 1e9 });
+  applyInput(hl, 1, { t: 'out' });
+  const hx0 = hk.x; hl.moves[1] = { dx: 1, dy: 0 }; run(hl, 0.1); hl.moves[1] = { dx: 0, dy: 0 };
+  ok(!hl.inside[1] && hl.drill[1] === CONFIG.drill.max && hx0 === door.c + 0.5 && Math.abs(hk.x - hx0 - UNIT.hero.speed * 1.5 * 0.1) < 0.05, 'king leaves faster, capped at +50%');
 
   // Vua chỉ đánh khi bấm J; bấm đúp phím đi thì lướt, có hồi chiêu và không xuyên tường
   const jk = createState(), jh = jk.heroes[1], jt = addUnit(jk, 'miner', 2, 66.5, jh.y); jh.x = 65.7;

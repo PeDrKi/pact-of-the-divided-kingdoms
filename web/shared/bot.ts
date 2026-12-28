@@ -35,6 +35,7 @@ export function createBot(s: State, level: Level): Bot {
 
 // Gọi mỗi nhịp trước step(). Quốc vương đi mỗi nhịp; các quyết định khác nửa giây một lần.
 export function botTick(s: State, b: Bot, dt: number) {
+  if (s.inside[SIDE]) send(s, { t: 'out' });               // lỡ đi vào cửa nhà thì ra ngay
   if (s.winner) return;
   applySnapshot(b.eyes, snapshot(s, SIDE, b.first));
   b.first = false;
