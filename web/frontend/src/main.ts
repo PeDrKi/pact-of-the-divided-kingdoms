@@ -1,6 +1,6 @@
 // Giao diện: sảnh, chơi một mình, PvP online, thanh dưới, bàn phím và chuột.
 import {
-  CONFIG, GATES, MAP, UNIT, applyInput, applySnapshot, barracksReady, canCapture, canPlaceBarracks, canPlaceFort, isFort, MINES, cellOf, clamp, colOf,
+  CONFIG, GATES, MAP, UNIT, applyInput, atHome, applySnapshot, barracksReady, canCapture, canPlaceBarracks, canPlaceFort, isFort, MINES, cellOf, clamp, colOf,
   createState, doorLinked, idx, goldRate, homeSide, houseOf, knowledgeRate, other, rowOf, selfTest, snapshot, GROUPS, ROLES, isTroop, isWorker, maxHp, step, workshopState, C, R,
   RECRUITS, TECH, TECHS, hasTech, popCap, popUsed, type Barracks, type Building, type Cmd, type Group, type Recruit, type Role, type Side, type State, type Tech, type Unit, type Fort, type Works,
 } from '../../shared/core.ts';
@@ -35,6 +35,23 @@ const CHORD_MS = 2000;
 const setChord = (c: typeof chord) => { chord = c; chordAt = performance.now(); };
 const chordOn = (c: typeof chord) => chord === c && performance.now() - chordAt < CHORD_MS;
 let sentMove = { dx: 0, dy: 0 };
+
+// ===== Truy kích: vua đứng ở nhà thì mở được; điểm lượt cao nhất cộng tốc độ cho vua =====
+let drill: { destroy(): void } | null = null;
+async function openDrill() {
+  if (drill) return;
+  keys.clear(); pushMove(); send({ t: 'hit', on: false });           // vua đứng yên trong lúc chơi
+  const { createTruyKich } = await import('./truy-kich.js');
+  if (drill) return;
+  drill = createTruyKich($('drillBox'), { onGameOver: ({ score }) => send({ t: 'drill', score }) });
+  $('drill').classList.remove('hidden');
+}
+function closeDrill() {
+  drill?.destroy(); drill = null;
+  $('drill').classList.add('hidden');
+}
+$('bDrill').addEventListener('click', () => void openDrill());
+$('bDrillClose').addEventListener('click', closeDrill);
 
 function send(cmd: ClientMsg) {
   if (play === 'solo') applyInput(sim, view.mySide, cmd, !bot);
@@ -538,6 +555,7 @@ function applyLang() {
   document.title = t('doc');
   canvas.setAttribute('aria-label', t('mapLabel'));
   mini.setAttribute('aria-label', t('miniLabel'));
+  setText($('bDrillClose'), t('drillClose'));
   codeInput.setAttribute('aria-label', t('codeHolder'));
   nameInput.setAttribute('aria-label', t('nameHolder'));
   renderLobby();
@@ -575,6 +593,7 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
   if (play === 'lobby' || ended) return;
+  if (drill) { if (e.code === 'Escape') closeDrill(); return; }   // Truy kích tự nghe phím
   keys.add(e.code);
   if (e.code.startsWith('Arrow')) e.preventDefault();   // mũi tên không cuộn trang hay bảng
   pushMove();
@@ -835,6 +854,10 @@ function frame(now: number) {
   updateHud(state);
   updateBar(state);
   if (info) drawInfo();
+  const home = play !== 'lobby' && !ended && !!state.heroes[view.mySide] && atHome(state, state.heroes[view.mySide]);
+  if (drill && !home) closeDrill();
+  $('bDrill').classList.toggle('hidden', !home);
+  $('bDrill').textContent = t('bDrill', { p: Math.round(state.drill[view.mySide] * 100) });
   requestAnimationFrame(frame);
 }
 

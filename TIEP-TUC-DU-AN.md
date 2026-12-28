@@ -323,3 +323,9 @@ Không đổi luật và số nào của game, PROTOCOL vẫn là 11.
 ### Đi bằng phím mũi tên · 22/12/2026
 
 **Người tạo game yêu cầu 22/12/2026.** Bốn phím mũi tên đi và lướt (bấm đúp) giống W, A, S, D; mũi tên không cuộn trang khi đang trong trận. Chỉ đổi trình duyệt, không đổi luật hay PROTOCOL.
+
+### Truy kích: game phản xạ cộng tốc độ cho vua · 28/12/2026
+
+**Người tạo game gửi game Truy kích 28/12/2026** (giữ nguyên trong `web/frontend/src/truy-kich.js`, kèm `truy-kich.d.ts`). Vua đứng trong 3 ô quanh nhà chính (`atHome`, cùng vùng hồi máu) thì hiện nút Truy kích ở thanh dưới; vua đi xa hoặc gục thì bảng tự đóng; Esc để về trận. Trong lúc chơi, phím của trận bị tắt và vua đứng yên.
+- **Luật (số tạm, chờ duyệt, `CONFIG.drill`):** mỗi 5 điểm của lượt cao nhất trong trận cộng 2% tốc độ vua, tối đa +20%, giữ tới hết trận. Tin nhắn `{ t: 'drill', score }`; ảnh chụp thêm số thứ tư trong `kd`. PROTOCOL lên 17.
+- **Giới hạn:** điểm do trình duyệt báo, máy chủ chỉ kiểm tra vua đang ở nhà và giữ mức trần. Chữ trong Truy kích chỉ có tiếng Việt.

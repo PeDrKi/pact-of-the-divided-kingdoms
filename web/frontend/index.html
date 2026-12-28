@@ -61,6 +61,7 @@
   button:focus-visible, input:focus-visible { outline: 2px solid #1658eb; outline-offset: 1px; }
   #bar button { padding: 5px 10px 5px 6px; }
   #bar button.off { opacity: .5; }
+  #bar button.hidden { display: none; }
   #gold { font-weight: 700; color: #6b5300; min-width: 150px; }
   #queue { color: #3d4652; }
   /* Lời nhắc nổi trên bản đồ, không chiếm chỗ ở thanh dưới */
@@ -126,6 +127,10 @@
   <button type="button" data-act="gate"><kbd>B02</kbd> <span></span></button>
   <button type="button" data-act="tower"><kbd>B03</kbd> <span></span></button>
   <span id="queue"></span>
+  <button type="button" id="bDrill" class="hidden"></button>
+</div>
+<div id="drill" class="overlay hidden">
+  <div class="card" style="width:min(640px,96vw)"><div id="drillBox"></div><button type="button" id="bDrillClose"></button></div>
 </div>
 
 <div id="lobby" class="overlay">
