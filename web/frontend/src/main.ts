@@ -10,6 +10,7 @@ import { esc, getLang, num, setLang, t } from './i18n.ts';
 import { ApiError, createPlayer, fetchLeaderboard, fetchMe, hasServer, loadProfile, renamePlayer, roomUrl, saveProfile, type Profile } from './net.ts';
 import { draw, drawMini, isPicked, resize, viewOrigin, type View } from './render.ts';
 import { createSmooth } from './smooth.ts';
+import { createHall } from './hall.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('map'), mini = $<HTMLCanvasElement>('mini'), stage = $('stage'), hud = $('hud');
@@ -35,6 +36,18 @@ const CHORD_MS = 2000;
 const setChord = (c: typeof chord) => { chord = c; chordAt = performance.now(); };
 const chordOn = (c: typeof chord) => chord === c && performance.now() - chordAt < CHORD_MS;
 let sentMove = { dx: 0, dy: 0 };
+
+// ===== Trong nhà chính: vua vào qua cửa; góc luyện tập có Truy kích, mỗi điểm cộng tốc độ cho vua =====
+let hall: { destroy(): void } | null = null;
+function syncHall() {
+  const inside = play !== 'lobby' && !ended && state.inside[view.mySide];
+  if (inside && !hall) {
+    keys.clear(); pushMove(); send({ t: 'hit', on: false });
+    const text = () => ({ title: t('hallTitle', { p: num(state.drill[view.mySide] * 100, 2) }), hint: t('hallHint'), corner: t('hallCorner'), drill: t('hallDrill'), back: t('hallBack') });
+    hall = createHall($('drillBox'), text, () => send({ t: 'out' }), score => send({ t: 'drill', score }));
+  } else if (!inside && hall) { hall.destroy(); hall = null; }
+  $('drill').classList.toggle('hidden', !hall);
+}
 
 function send(cmd: ClientMsg) {
   if (play === 'solo') applyInput(sim, view.mySide, cmd, !bot);
@@ -575,6 +588,7 @@ addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // đang gõ tên hoặc mã phòng
   if (e.code === 'KeyL' && !e.repeat) { setLang(getLang() === 'vi' ? 'en' : 'vi'); applyLang(); }
   if (play === 'lobby' || ended) return;
+  if (hall) return;                                    // trong nhà: phòng và Truy kích tự nghe phím
   keys.add(e.code);
   if (e.code.startsWith('Arrow')) e.preventDefault();   // mũi tên không cuộn trang hay bảng
   pushMove();
@@ -835,6 +849,7 @@ function frame(now: number) {
   updateHud(state);
   updateBar(state);
   if (info) drawInfo();
+  syncHall();
   requestAnimationFrame(frame);
 }
 

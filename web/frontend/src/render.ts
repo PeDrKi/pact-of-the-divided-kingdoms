@@ -168,6 +168,8 @@ function drawHouse(b: Building) {
   ctx.fillStyle = COL.side[b.side]; ctx.fillRect(x, y, w, h);
   ctx.lineWidth = Math.max(1, view.dpr); ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   label(t('house' + b.side), x + w / 2, y + h / 2, w * 0.86, '#fff');
+  ctx.fillStyle = '#6b4a2b';                                // cửa ở mặt quay ra giữa bản đồ, giống doorOf trong core.ts
+  ctx.fillRect(b.side === 1 ? x + w - 0.25 * k : x, (b.y + (b.h >> 1)) * k, 0.25 * k, k);
   if (b.hp >= 0) hpBar(x + w / 2, y - k * 0.45, w, b.hp, b.max);
 }
 
@@ -344,7 +346,7 @@ export function draw(canvas: HTMLCanvasElement, s: State, v: View) {
     outlineCell(foot, '#fff', Math.max(1, k * 0.06));
   }
 
-  [...s.units].sort((a, b) => a.y - b.y).forEach(drawUnit);
+  [...s.units].filter(u => !(u.kind === 'hero' && s.inside[u.side])).sort((a, b) => a.y - b.y).forEach(drawUnit);
   if (v.box) {                                               // khung kéo chuột chọn quân
     const { x0, y0, x1, y1 } = v.box;
     ctx.fillStyle = 'rgba(22,88,235,.14)'; ctx.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
@@ -408,7 +410,7 @@ export function drawMini(cv: HTMLCanvasElement, s: State, v: View, alerts: Build
   for (const b of s.buildings) (b.kind === 'wall' || b.kind === 'gate' ? box : big)(b, b.kind === 'house' ? COL.side[b.side] : COL.barracks[b.side]);
   if ((performance.now() / 250 | 0) % 2) for (const b of alerts) big({ x: b.x - 5, y: b.y - 5, w: b.w + 10, h: b.h + 10 }, '#ff1f2d');
   for (const u of s.units) {
-    if (u.hp <= 0) continue;
+    if (u.hp <= 0 || (u.kind === 'hero' && s.inside[u.side])) continue;
     const hero = u.kind === 'hero', d = (hero ? 5 : 3) * v.dpr;
     if (hero) { g.fillStyle = '#20252c'; g.fillRect(u.x * kx - d / 2 - v.dpr, u.y * ky - d / 2 - v.dpr, d + 2 * v.dpr, d + 2 * v.dpr); }
     g.fillStyle = hero ? COL.mine : COL.side[u.side];
